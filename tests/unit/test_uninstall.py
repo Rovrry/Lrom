@@ -113,24 +113,59 @@ def test_execute_uninstall_dry_run_deletes_nothing(tmp_path):
     assert any("apt-get purge" in n for n in res.notes)
 
 
-def test_default_dir_uses_xdg_for_deb_and_env_override(monkeypatch, tmp_path):
+def test_default_dir_uses_custom_dir_for_deb_and_keeps_portable_cli_unchanged(monkeypatch, tmp_path):
     from lrom.device import tools
 
-    # LROM_DATA_DIR 优先级最高
-    custom = tmp_path / "ext_drive"
-    monkeypatch.setenv("LROM_DATA_DIR", str(custom))
-    assert tools.default_dir("work") == custom / "work"
-    assert tools.default_dir("root-work") == custom / "root-work"
-    assert tools.default_dir("backups") == custom / "backups"
-
-    # .deb 安装形态走 XDG_DATA_HOME/lrom
+    cfg_file = tmp_path / "cfg" / "config.json"
+    monkeypatch.setattr(tools, "CONFIG_PATH", cfg_file)
     monkeypatch.delenv("LROM_DATA_DIR", raising=False)
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg_share"))
-    monkeypatch.setattr(tools, "is_system_deb_install", lambda: True)
-    assert tools.default_dir("work") == tmp_path / "xdg_share" / "lrom" / "work"
-    assert tools.default_dir("root-work") == tmp_path / "xdg_share" / "lrom" / "root-work"
-    assert tools.default_dir("backups") == tmp_path / "xdg_share" / "lrom" / "backups"
 
-    # 免安装便携版保持相对路径自包含
+    # 1. .deb 未设置自定义目录时返回 None，绝不静默写入 ~/.local/share/lrom
+    monkeypatch.setattr(tools, "is_system_deb_install", lambda: True)
+    assert tools.default_data_root() is None
+
+    # 2. 用户设置统一自定义目录后，.deb 自动创建并统一指向该目录
+    user_dir = tmp_path / "my_lrom_data"
+    saved = tools.set_configured_data_dir(user_dir)
+    assert saved == user_dir
+    assert (user_dir / "work").is_dir()
+    assert (user_dir / "root-work").is_dir()
+    assert (user_dir / "backups").is_dir()
+    assert tools.default_dir("work") == user_dir / "work"
+    assert tools.default_dir("root-work") == user_dir / "root-work"
+    assert tools.default_dir("backups") == user_dir / "backups"
+
+    # 3. 免安装终端 CLI 版必须保持原样，完全忽略 config.json["data_dir"]
     monkeypatch.setattr(tools, "is_system_deb_install", lambda: False)
+    assert tools.default_data_root() is None
     assert tools.default_dir("work").as_posix() == "work"
+    assert tools.default_dir("root-work").as_posix() == "root-work"
+    assert tools.default_dir("backups").as_posix() == "backups"
+
+    # 4. LROM_DATA_DIR 环境变量优先级最高
+    env_custom = tmp_path / "ext_drive"
+    monkeypatch.setenv("LROM_DATA_DIR", str(env_custom))
+    assert tools.default_dir("work") == env_custom / "work"
+    assert tools.default_dir("root-work") == env_custom / "root-work"
+    assert tools.default_dir("backups") == env_custom / "backups"
+
+
+def test_session_ignores_stale_relative_work_dir_in_deb_and_desktop_mode(monkeypatch, tmp_path):
+    """回归：旧版/便携版留在 config.json 里的相对路径 "work" 不得覆盖 .deb 的自定义目录。"""
+    from lrom.device import tools
+    from lrom.tui.session import Session
+
+    custom_root = tmp_path / "my_custom_root"
+    monkeypatch.delenv("LROM_DATA_DIR", raising=False)
+    monkeypatch.setattr(tools, "is_system_deb_install", lambda: True)
+    monkeypatch.setattr(
+        tools, "load_config", lambda: {"work_dir": "work", "data_dir": str(custom_root)}
+    )
+
+    sess = Session()
+    assert sess.work_dir == custom_root / "work"
+
+    # 免安装终端 CLI 版保持原有 work_dir 行为不受影响
+    monkeypatch.setattr(tools, "is_system_deb_install", lambda: False)
+    sess_cli = Session()
+    assert sess_cli.work_dir.as_posix() == "work"

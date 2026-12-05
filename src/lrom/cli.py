@@ -9,7 +9,12 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .device.tools import default_dir
+from .device.tools import (
+    default_data_root,
+    default_dir,
+    is_system_deb_install,
+    set_configured_data_dir,
+)
 from .ui import (
     C,
     _style_to_bg,
@@ -193,12 +198,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="只备份指定分区（省略则默认全备份：设备上全部实际分区，排除 userdata/cache）",
     )
-    pb.add_argument("-o", "--output", default=str(default_dir("backups")), help="备份根目录（便携版默认 backups/，.deb 版默认 ~/.local/share/lrom/backups/）")
+    pb.add_argument("-o", "--output", default=None, help="备份根目录（免安装版默认 backups/，.deb 版统一使用自定义数据目录）")
     pb.add_argument("--adb-port", type=int, default=None, help="adb server 端口")
     pb.set_defaults(func=cmd_backup)
 
     pf = sub.add_parser("fulldump", help="字库备份（全分区 + GPT + RawProgram XML，需 root）")
-    pf.add_argument("-o", "--output", default=str(default_dir("backups")), help="输出根目录（便携版默认 backups/，.deb 版默认 ~/.local/share/lrom/backups/）")
+    pf.add_argument("-o", "--output", default=None, help="输出根目录（免安装版默认 backups/，.deb 版统一使用自定义数据目录）")
     pf.add_argument(
         "--include-super", action="store_true",
         help="包含 super（9GB+，默认排除；系统分区可由官方包重刷）",
@@ -368,8 +373,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pr.add_argument(
         "--workdir",
-        default=str(default_dir("root-work")),
-        help="工作目录，存放 patch 产物与原厂底图（便携版默认 root-work/，.deb 版默认 ~/.local/share/lrom/root-work/）",
+        default=None,
+        help="工作目录，存放 patch 产物与原厂底图（免安装版默认 root-work/，.deb 版统一使用自定义数据目录）",
     )
     pr.add_argument("--adb-port", type=int, default=None, help="adb server 端口")
     pr.set_defaults(func=cmd_root)
@@ -398,8 +403,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pm.add_argument(
         "--dest",
-        default=str(default_dir("root-work")),
-        help="保存目录（便携版默认 root-work/，.deb 版默认 ~/.local/share/lrom/root-work/）",
+        default=None,
+        help="保存目录（免安装版默认 root-work/，.deb 版统一使用自定义数据目录）",
     )
     pm.add_argument(
         "--asset",
@@ -412,6 +417,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="跳过下载前确认",
     )
     pm.set_defaults(func=cmd_fetch_manager)
+
+    # data-dir（.deb 版统一自定义数据目录）
+    pdd = sub.add_parser("data-dir", help="查看或设置 .deb 版的统一自定义数据目录")
+    pdd.add_argument("path", nargs="?", default=None, help="自定义数据根目录绝对路径（省略则仅查看当前路径）")
+    pdd.set_defaults(func=cmd_data_dir)
 
     # uninstall
     pu = sub.add_parser("uninstall", help="安全卸载 Lrom 本体与配置（永久保护 backups/）")
@@ -444,6 +454,21 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def _resolve_cli_dir(explicit: str | Path | None, subdir: str) -> Path | None:
+    """解析 CLI 输出目录：显式参数优先；.deb 未配置自定义目录时提示用户先设置；免安装版保持相对目录。"""
+    if explicit is not None:
+        return Path(explicit).expanduser()
+    if is_system_deb_install() and default_data_root() is None:
+        print()
+        print(paint("  当前为 .deb 版，尚未设置统一自定义数据目录。", C.YELLOW + C.BOLD))
+        print("  请先执行一次设置：")
+        print(paint("    lrom data-dir /path/to/your/LromDir", C.CYAN))
+        print("  或在桌面端（lrom-desktop）顶部直接选择文件夹，也可用参数显式指定目录。")
+        print()
+        return None
+    return default_dir(subdir)
 
 
 def cmd_backup(args: argparse.Namespace) -> int:
@@ -491,7 +516,10 @@ def cmd_backup(args: argparse.Namespace) -> int:
             scope = "关键分区（读不到分区表，已退回精选清单）"
             print(paint(f"  ! {scope}", C.YELLOW))
 
-    out_dir = bk.new_session_dir(Path(args.output), dev)
+    out_base = _resolve_cli_dir(args.output, "backups")
+    if out_base is None:
+        return 1
+    out_dir = bk.new_session_dir(out_base, dev)
 
     needed = bk.estimate_size(adb, parts, dev.slot)
     ok, msg = bk.check_space(out_dir, needed)
@@ -557,7 +585,7 @@ def cmd_backup(args: argparse.Namespace) -> int:
 
     # 只保留最新一份备份：删掉 backups/ 下其它备份会话
     try:
-        removed = bk.prune_other_backups(out_dir, Path(args.output))
+        removed = bk.prune_other_backups(out_dir, out_base)
         if removed:
             print(paint(f"  已清理 {len(removed)} 个旧备份（只保留本次）", C.DIM))
     except Exception:  # noqa: BLE001
@@ -659,7 +687,9 @@ def cmd_fulldump(args: argparse.Namespace) -> int:
         exclude |= set(args.exclude)
     exclude = frozenset(exclude)
 
-    out_root = Path(args.output)
+    out_root = _resolve_cli_dir(args.output, "backups")
+    if out_root is None:
+        return 1
     # 目录名 = 机型_日期（如 OPD2404_20261029-013451），便于事后按机型/时间辨认
     out_dir = out_root / f"{bk.device_label(dev)}_{_stamp()}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -848,9 +878,17 @@ def cmd_unpack(args: argparse.Namespace) -> int:
                 print(f"  {f.message}")
         return 1
 
-    out_dir = Path(args.output) if args.output else (
-        Path("unpacked") / Path(args.package).stem
-    )
+    if args.output:
+        out_dir = Path(args.output)
+    elif is_system_deb_install():
+        work_base = _resolve_cli_dir(None, "work")
+        if work_base is None:
+            return 1
+        out_dir = work_base / Path(args.package).stem
+    elif default_data_root() is not None:
+        out_dir = default_dir("work") / Path(args.package).stem
+    else:
+        out_dir = Path("unpacked") / Path(args.package).stem
 
     # ---- 磁盘空间检查 ----
     # 全量包解出来的镜像往往比 zip 本身大得多（payload 是压缩的），
@@ -2050,6 +2088,40 @@ def cmd_selfcheck(args: argparse.Namespace) -> int:
     return 1 if any(i.level is Level.ERROR for i in items) else 0
 
 
+def cmd_data_dir(args: argparse.Namespace) -> int:
+    """查看或设置 .deb 版的统一自定义数据目录（不影响免安装便携 CLI 版）。"""
+    if args.path:
+        try:
+            target = set_configured_data_dir(args.path)
+        except ValueError as exc:
+            print(paint(f"  设置失败：{exc}", C.RED))
+            return 1
+        print()
+        print(paint(f"  已保存统一自定义数据目录：{target}", C.GREEN + C.BOLD))
+        print(f"    · 解包镜像 (work)     : {target / 'work'}")
+        print(f"    · Root 文件 (root-work): {target / 'root-work'}")
+        print(f"    · 分区备份 (backups)  : {target / 'backups'}")
+        print()
+        return 0
+
+    root = default_data_root()
+    print()
+    if root is not None:
+        print(paint(f"  当前统一数据根目录：{root}", C.BOLD))
+        print(f"    · work      : {root / 'work'}")
+        print(f"    · root-work : {root / 'root-work'}")
+        print(f"    · backups   : {root / 'backups'}")
+    elif is_system_deb_install():
+        print(paint("  当前为 .deb 安装形态，尚未设置统一自定义数据目录。", C.YELLOW))
+        print("  请执行：lrom data-dir /path/to/your/LromDir")
+        print("  或在桌面端（lrom-desktop）顶部直接选择目录。")
+    else:
+        print(paint("  当前为免安装便携 CLI 版，保持当前目录相对路径：", C.BOLD))
+        print("    · work/ · root-work/ · backups/")
+    print()
+    return 0
+
+
 def cmd_uninstall(args: argparse.Namespace) -> int:
     """安全卸载 Lrom 自身与所选缓存（永久保护 backups/）。"""
     from .core.uninstall import UninstallOptions, detect_install_info, execute_uninstall
@@ -2199,7 +2271,9 @@ def cmd_root(args: argparse.Namespace) -> int:
             print("\n  已取消。\n")
             return 0
 
-    workdir = Path(args.workdir)
+    workdir = _resolve_cli_dir(args.workdir, "root-work")
+    if workdir is None:
+        return 1
     workdir.mkdir(parents=True, exist_ok=True)
 
     # --- 步骤 1：记录原厂底图指纹（回滚基础，必须在任何写操作之前）---
@@ -2502,7 +2576,9 @@ def cmd_fetch_manager(args: argparse.Namespace) -> int:
             print("\n  已取消。\n")
             return 0
 
-    dest = Path(args.dest)
+    dest = _resolve_cli_dir(args.dest, "root-work")
+    if dest is None:
+        return 1
     print()
     print(paint(f"  下载到 {dest}/ …", C.CYAN))
 

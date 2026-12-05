@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ArrowSquareOut,
   CheckCircle,
   FileZip,
   FolderOpen,
@@ -7,16 +8,33 @@ import {
   Package,
   WarningOctagon,
 } from '@phosphor-icons/react';
-import { api, formatBytes, type InspectResponse, type PackageSummary } from '@/api/client';
+import {
+  api,
+  formatBytes,
+  type DataPaths,
+  type InspectResponse,
+  type PackageSummary,
+} from '@/api/client';
 
 interface PackagePageProps {
   pkg: PackageSummary | null;
+  paths: DataPaths | null;
   busy: boolean;
   onRefreshState: () => void;
+  onPickDataDir: () => void;
+  onOpenFolder: (path?: string) => void;
   onNotify: (msg: string, level?: 'info' | 'ok' | 'warn' | 'error') => void;
 }
 
-export function PackagePage({ pkg, busy, onRefreshState, onNotify }: PackagePageProps) {
+export function PackagePage({
+  pkg,
+  paths,
+  busy,
+  onRefreshState,
+  onPickDataDir,
+  onOpenFolder,
+  onNotify,
+}: PackagePageProps) {
   const [pathInput, setPathInput] = useState(pkg?.path ?? '');
   const [inspecting, setInspecting] = useState(false);
   const [result, setResult] = useState<InspectResponse | null>(null);
@@ -119,7 +137,7 @@ export function PackagePage({ pkg, busy, onRefreshState, onNotify }: PackagePage
           <button
             type="button"
             onClick={handleUnpack}
-            disabled={busy || (result !== null && !result.package_flashable)}
+            disabled={busy || !paths?.configured || (result !== null && !result.package_flashable)}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               result?.device_blocked
                 ? 'border border-border-strong bg-surface-elevated text-text-secondary hover:bg-surface-hover hover:text-text-primary'
@@ -127,8 +145,39 @@ export function PackagePage({ pkg, busy, onRefreshState, onNotify }: PackagePage
             }`}
           >
             <Package size={15} weight="bold" aria-hidden="true" />
-            {result?.device_blocked ? '仅解包（禁止刷本机）' : '开始解包'}
+            {!paths?.configured
+              ? '请先选择数据目录'
+              : result?.device_blocked
+                ? '仅解包（禁止刷本机）'
+                : '开始解包'}
           </button>
+        </div>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className={paths?.configured ? 'font-mono text-text-muted' : 'font-medium text-warn'}>
+            {paths?.configured
+              ? `解包输出目录：${paths.work_dir}`
+              : '未设置自定义数据目录：请先在上方或右侧选择目录后再解包'}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onPickDataDir}
+              className="inline-flex items-center gap-1 rounded-lg border border-border-strong bg-surface-elevated px-2.5 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+            >
+              <FolderOpen size={13} aria-hidden="true" />
+              {paths?.configured ? '更改目录' : '选择目录'}
+            </button>
+            {paths?.configured && (
+              <button
+                type="button"
+                onClick={() => onOpenFolder(paths.work_dir)}
+                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-2.5 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              >
+                <ArrowSquareOut size={13} aria-hidden="true" />
+                打开目录
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

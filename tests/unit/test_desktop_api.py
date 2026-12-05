@@ -224,3 +224,66 @@ def test_uninstall_endpoints_require_confirmation_and_expose_protected_backups(t
     finally:
         httpd.shutdown()
         backend.close()
+
+
+def test_desktop_requires_and_saves_custom_data_dir(tmp_path, monkeypatch):
+    """桌面端未设置自定义目录时拦截写入任务，设置后自动建目录并同步三类路径。"""
+    from lrom.device import tools
+
+    cfg_file = tmp_path / "cfg" / "config.json"
+    monkeypatch.setattr(tools, "CONFIG_PATH", cfg_file)
+    monkeypatch.delenv("LROM_DATA_DIR", raising=False)
+
+    chosen = tmp_path / "user_lrom_space"
+    backend = DesktopBackend(
+        start_monitor=False,
+        folder_dialog_cb=lambda _title, _init: str(chosen),
+    )
+    httpd, port = start_desktop_server(backend, static_dir=tmp_path)
+    base = f"http://127.0.0.1:{port}"
+    try:
+        # 初始未配置，绝不静默创建目录
+        code, raw = _http_req(f"{base}/api/state", token=backend.token)
+        assert code == 200
+        state = json.loads(raw)
+        assert state["paths"]["configured"] is False
+        assert state["paths"]["data_dir"] == ""
+
+        # 未配置前，下载/解包/备份必须明确拦截提示
+        for ep, payload in (
+            ("/api/package/unpack", {"path": "/tmp/fake.zip"}),
+            ("/api/backup/run", {"include_super": False}),
+            ("/api/root/fetch-manager", {"source": "ksu", "channel": "stable"}),
+        ):
+            code, raw = _http_req(f"{base}{ep}", method="POST", token=backend.token, body=payload)
+            assert code == 400
+            assert "自定义数据目录" in json.loads(raw)["error"]
+
+        # 原生目录选择器返回路径
+        code, raw = _http_req(
+            f"{base}/api/dialog/select-folder", method="POST", token=backend.token, body={}
+        )
+        assert code == 200
+        assert json.loads(raw)["path"] == str(chosen)
+
+        # 保存自定义目录
+        code, raw = _http_req(
+            f"{base}/api/settings/data-dir",
+            method="POST",
+            token=backend.token,
+            body={"path": str(chosen)},
+        )
+        assert code == 200
+        paths = json.loads(raw)["paths"]
+        assert paths["configured"] is True
+        assert paths["data_dir"] == str(chosen)
+        assert paths["work_dir"] == str(chosen / "work")
+        assert paths["root_work_dir"] == str(chosen / "root-work")
+        assert paths["backups_dir"] == str(chosen / "backups")
+        assert (chosen / "work").is_dir()
+        assert (chosen / "root-work").is_dir()
+        assert (chosen / "backups").is_dir()
+        assert backend.sess.work_dir == chosen / "work"
+    finally:
+        httpd.shutdown()
+        backend.close()

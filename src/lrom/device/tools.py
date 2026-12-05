@@ -27,28 +27,73 @@ def is_system_deb_install() -> bool:
     return Path(__file__).resolve().as_posix().startswith("/usr/lib/lrom/")
 
 
-def default_data_root() -> Path | None:
-    """返回数据根目录。
+def get_configured_data_dir() -> Path | None:
+    """读取用户在 ~/.config/lrom/config.json 中设置的统一自定义数据目录（仅绝对路径有效）。"""
+    val = load_config().get("data_dir")
+    if not isinstance(val, str) or not val.strip():
+        return None
+    p = Path(val.strip()).expanduser()
+    return p if p.is_absolute() else None
+
+
+def set_configured_data_dir(raw_path: str | Path) -> Path:
+    """校验并保存 .deb / 桌面版的统一自定义数据目录，并创建 work / root-work / backups 子目录。"""
+    text = str(raw_path).strip().strip("'\"")
+    if not text:
+        raise ValueError("数据目录路径不能为空")
+    target = Path(text).expanduser()
+    if not target.is_absolute():
+        raise ValueError("请输入绝对路径（例如 /home/你的用户名/Lrom）")
+    if target.exists() and not target.is_dir():
+        raise ValueError(f"路径已存在但不是目录：{target}")
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        for sub in ("work", "root-work", "backups"):
+            (target / sub).mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ValueError(f"无法创建或写入数据目录 {target}：{exc}") from exc
+
+    cfg = load_config()
+    cfg["data_dir"] = str(target)
+    # 统一由 data_dir 管理三类目录，清理历史残留的单独 work_dir 避免冲突
+    cfg.pop("work_dir", None)
+    save_config(cfg)
+    return target
+
+
+def default_data_root(*, desktop_mode: bool = False) -> Path | None:
+    """返回统一数据根目录。
 
     优先级：
-      1. 环境变量 ``LROM_DATA_DIR``（自定义大空间目录）
-      2. ``.deb`` 安装形态：固定使用 XDG 目录 ``~/.local/share/lrom``，
-         确保桌面菜单启动的 ``lrom-desktop`` 与任意目录终端启动的 ``lrom`` 共用同一套路径
-      3. 免安装便携版 / 源码目录：返回 None（保持当前目录自包含）
+      1. 环境变量 ``LROM_DATA_DIR``（任意形态均可显式覆盖）
+      2. ``.deb`` 安装形态或桌面 GUI 形态：读取用户自定义目录 ``config.json["data_dir"]``；
+         未配置时返回 None（由桌面端引导用户选择目录，绝不静默写入隐藏路径）
+      3. 免安装终端 CLI 版（非 .deb 且非桌面模式）：返回 None（完全保持当前目录相对路径原样）
     """
     if env_dir := os.environ.get("LROM_DATA_DIR"):
         return Path(env_dir).expanduser()
-    if is_system_deb_install():
-        xdg = os.environ.get("XDG_DATA_HOME")
-        base = Path(xdg).expanduser() if xdg else (Path.home() / ".local" / "share")
-        return base / "lrom"
+    if is_system_deb_install() or desktop_mode:
+        return get_configured_data_dir()
     return None
 
 
-def default_dir(name: str) -> Path:
-    """获取 ``work`` / ``backups`` / ``root-work`` 的默认目录。"""
-    root = default_data_root()
+def default_dir(name: str, *, desktop_mode: bool = False) -> Path:
+    """获取 ``work`` / ``backups`` / ``root-work`` 的目录。"""
+    root = default_data_root(desktop_mode=desktop_mode)
     return (root / name) if root is not None else Path(name)
+
+
+def ensure_data_dirs(*, desktop_mode: bool = False) -> Path | None:
+    """当已配置统一自定义目录或 LROM_DATA_DIR 时，确保 work / root-work / backups 存在。"""
+    root = default_data_root(desktop_mode=desktop_mode)
+    if root is None:
+        return None
+    for sub in ("work", "root-work", "backups"):
+        try:
+            (root / sub).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+    return root
 
 _FALLBACK_DIRS = (
     "/usr/lib/android-sdk/platform-tools",

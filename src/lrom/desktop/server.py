@@ -14,6 +14,8 @@ import mimetypes
 import os
 import queue
 import secrets
+import shutil
+import subprocess
 import threading
 import urllib.parse
 from http import HTTPStatus
@@ -36,7 +38,13 @@ from ..core.unpack import prune_other_unpacked, unpack_package, write_index
 from ..device.monitor import DeviceMonitor
 from ..device.runner import AdbRunner, FastbootRunner
 from ..device.selfcheck import Level, run_selfcheck
-from ..device.tools import default_dir
+from ..device.tools import (
+    CONFIG_PATH,
+    default_data_root,
+    ensure_data_dirs,
+    is_system_deb_install,
+    set_configured_data_dir,
+)
 from ..tui.session import FlashMode, Session
 from .tasks import TaskContext, TaskManager
 
@@ -51,15 +59,70 @@ class DesktopBackend:
         *,
         start_monitor: bool = True,
         file_dialog_cb: Callable[[str], str | None] | None = None,
+        folder_dialog_cb: Callable[[str, str | None], str | None] | None = None,
     ) -> None:
         self.token = secrets.token_urlsafe(32)
-        self.sess = Session()
+        ensure_data_dirs(desktop_mode=True)
+        self.sess = Session(desktop_mode=True)
         self.tasks = TaskManager()
         self.file_dialog_cb = file_dialog_cb
+        self.folder_dialog_cb = folder_dialog_cb
         self.mon: DeviceMonitor | None = None
         if start_monitor:
             self.mon = DeviceMonitor(interval=1.5, on_change=self._on_device_change)
             self.mon.start()
+
+    def _data_root(self) -> Path | None:
+        return default_data_root(desktop_mode=True)
+
+    def _require_data_dir(self) -> Path:
+        root = self._data_root()
+        if root is None:
+            raise ValueError(
+                "请先设置自定义数据目录（将统一用于存放解包 work/、Root 文件 root-work/ 与分区备份 backups/）。"
+            )
+        ensure_data_dirs(desktop_mode=True)
+        self.sess.sync_data_root()
+        return root
+
+    def _paths_dict(self) -> dict[str, Any]:
+        root = self._data_root()
+        return {
+            "configured": root is not None,
+            "data_dir": str(root) if root is not None else "",
+            "work_dir": str(root / "work") if root is not None else "",
+            "root_work_dir": str(root / "root-work") if root is not None else "",
+            "backups_dir": str(root / "backups") if root is not None else "",
+            "suggested_data_dir": str(Path.home() / "Lrom"),
+            "config_path": str(CONFIG_PATH),
+            "is_deb": is_system_deb_install(),
+        }
+
+    def set_data_dir(self, raw_path: str) -> dict[str, Any]:
+        set_configured_data_dir(raw_path)
+        self.sess.sync_data_root()
+        self.tasks._broadcast({"type": "state", "state": self.get_state()})
+        return self._paths_dict()
+
+    def open_folder(self, raw_path: str | None = None) -> dict[str, Any]:
+        root = self._require_data_dir().resolve()
+        if raw_path:
+            target = Path(os.path.expanduser(raw_path.strip())).resolve()
+            if target != root and root not in target.parents:
+                raise ValueError("仅允许打开当前自定义数据目录或其子目录。")
+        else:
+            target = root
+        target.mkdir(parents=True, exist_ok=True)
+        opener = shutil.which("xdg-open")
+        if not opener:
+            raise RuntimeError(f"系统未安装 xdg-open，请手动打开目录：{target}")
+        subprocess.Popen(
+            [opener, str(target)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"ok": True, "path": str(target)}
 
     def close(self) -> None:
         if self.mon is not None:
@@ -143,6 +206,7 @@ class DesktopBackend:
                 {"key": s.key, "label": s.label, "repo": s.repo}
                 for s in MANAGER_SOURCES.values()
             ],
+            "paths": self._paths_dict(),
         }
 
     def refresh_device(self) -> dict[str, Any]:
@@ -320,7 +384,8 @@ class DesktopBackend:
             slot=snap.slot if snap and snap.present and snap.slot else None,
             include=include,
         )
-        img_dir = self.sess.image_dir or default_dir("work")
+        root = self._data_root()
+        img_dir = self.sess.image_dir or ((root / "work") if root is not None else self.sess.work_dir)
         issues = preflight(plan, img_dir)
         report = dry_run_report(plan, img_dir)
         arb = self.check_arb({})
@@ -342,6 +407,7 @@ class DesktopBackend:
         }
 
     def start_unpack(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self._require_data_dir()
         raw_path = payload.get("path") or (str(self.sess.package) if self.sess.package else "")
         if not raw_path:
             raise ValueError("请先选择一加全量 ROM 包。")
@@ -378,7 +444,7 @@ class DesktopBackend:
             )
             write_index(results, out_dir)
             if prune_old:
-                removed = prune_other_unpacked(out_dir, [self.sess.work_dir, Path("unpacked")])
+                removed = prune_other_unpacked(out_dir, [self.sess.work_dir])
                 for d in removed:
                     ctx.log(f"已清理旧解包目录：{d}", "info")
             ok_n = sum(1 for r in results if r.ok)
@@ -466,7 +532,10 @@ class DesktopBackend:
         return rec.to_dict()
 
     def start_backup(self, payload: dict[str, Any]) -> dict[str, Any]:
-        out_root = Path(payload.get("out_dir") or default_dir("backups"))
+        if payload.get("out_dir"):
+            out_root = Path(os.path.expanduser(str(payload["out_dir"])))
+        else:
+            out_root = self._require_data_dir() / "backups"
         include_super = bool(payload.get("include_super", False))
         snap = self.mon.snapshot if self.mon is not None else None
         label = device_label(
@@ -521,7 +590,7 @@ class DesktopBackend:
         channel = payload.get("channel", "stable")
         if source not in MANAGER_SOURCES:
             raise ValueError(f"未知的 Root 管理器来源：{source}")
-        out_dir = default_dir("root-work")
+        out_dir = self._require_data_dir() / "root-work"
 
         def _job(ctx: TaskContext) -> dict[str, Any]:
             src = MANAGER_SOURCES[source]
@@ -595,7 +664,7 @@ class DesktopBackend:
         return rec.to_dict()
 
     def get_uninstall_info(self) -> dict[str, Any]:
-        return detect_install_info().to_dict()
+        return detect_install_info(desktop_mode=True).to_dict()
 
     def start_uninstall(self, payload: dict[str, Any]) -> dict[str, Any]:
         if not payload.get("confirmed"):
@@ -613,7 +682,11 @@ class DesktopBackend:
 
         def _job(ctx: TaskContext) -> dict[str, Any]:
             ctx.log("开始安全卸载 Lrom（backups/ 备份目录永久受保护）...", "info")
-            res = execute_uninstall(opts, on_log=lambda m, lvl: ctx.log(m, lvl))
+            res = execute_uninstall(
+                opts,
+                desktop_mode=True,
+                on_log=lambda m, lvl: ctx.log(m, lvl),
+            )
             if not res.ok:
                 raise RuntimeError("；".join(res.errors) or "卸载过程中出现错误")
             ctx.log("卸载流程已完成。", "ok")
@@ -774,6 +847,22 @@ def start_desktop_server(
                     else:
                         picked = backend.file_dialog_cb("选择一加全量 ROM 包 (.zip)")
                         self._send_json(HTTPStatus.OK, {"path": picked or ""})
+                elif path == "/api/dialog/select-folder":
+                    if backend.folder_dialog_cb is None:
+                        self._send_json(
+                            HTTPStatus.BAD_REQUEST,
+                            {"error": "当前未运行在原生桌面窗口中，请直接输入目录绝对路径"},
+                        )
+                    else:
+                        initial = str(body.get("initial_dir") or "").strip() or None
+                        picked = backend.folder_dialog_cb("选择 Lrom 统一数据目录", initial)
+                        self._send_json(HTTPStatus.OK, {"path": picked or ""})
+                elif path == "/api/dialog/open-folder":
+                    raw_target = str(body.get("path") or "").strip() or None
+                    self._send_json(HTTPStatus.OK, backend.open_folder(raw_target))
+                elif path == "/api/settings/data-dir":
+                    paths = backend.set_data_dir(str(body.get("path", "")))
+                    self._send_json(HTTPStatus.OK, {"paths": paths})
                 elif path == "/api/package/inspect":
                     self._send_json(HTTPStatus.OK, backend.inspect_rom(str(body.get("path", ""))))
                 elif path == "/api/package/unpack":

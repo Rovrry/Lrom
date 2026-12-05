@@ -6,6 +6,7 @@ import {
   type LogEntry,
   type TaskInfo,
 } from '@/api/client';
+import { DataDirCard } from '@/components/DataDirCard';
 import { Shell, type NavTab } from '@/components/Shell';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { FlashPage } from '@/pages/FlashPage';
@@ -62,6 +63,7 @@ export function App() {
   const [activeTask, setActiveTask] = useState<TaskInfo | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [savingDataDir, setSavingDataDir] = useState(false);
   const [toast, setToast] = useState<{ text: string; level: string } | null>(null);
 
   const updateFontScale = useCallback((next: number) => {
@@ -190,12 +192,57 @@ export function App() {
     }
   };
 
+  const handleSaveDataDir = useCallback(
+    async (rawPath: string) => {
+      if (!rawPath.trim()) {
+        notify('请输入有效的数据目录绝对路径', 'warn');
+        return;
+      }
+      setSavingDataDir(true);
+      try {
+        const res = await api.setDataDir(rawPath.trim());
+        setState((prev) => (prev ? { ...prev, paths: res.paths } : prev));
+        await loadState();
+        notify(`已设置统一数据目录：${res.paths.data_dir}`, 'ok');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : '保存数据目录失败', 'error');
+      } finally {
+        setSavingDataDir(false);
+      }
+    },
+    [loadState, notify]
+  );
+
+  const handlePickDataDir = useCallback(async () => {
+    try {
+      const initial = state?.paths?.data_dir || state?.paths?.suggested_data_dir || '';
+      const { path } = await api.selectFolderDialog(initial);
+      if (path) {
+        await handleSaveDataDir(path);
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '打开目录选择器失败', 'warn');
+    }
+  }, [handleSaveDataDir, notify, state?.paths?.data_dir, state?.paths?.suggested_data_dir]);
+
+  const handleOpenFolder = useCallback(
+    async (targetPath?: string) => {
+      try {
+        await api.openFolder(targetPath);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : '打开目录失败', 'warn');
+      }
+    },
+    [notify]
+  );
+
   const busy = activeTask?.status === 'running';
+  const paths = state?.paths ?? null;
 
   return (
     <>
       <Shell
-        version={state?.version ?? '0.10.0'}
+        version={state?.version ?? '0.10.1'}
         activeTab={tab}
         onSelectTab={setTab}
         device={device}
@@ -210,6 +257,16 @@ export function App() {
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       >
+        {paths && !paths.configured && (
+          <DataDirCard
+            paths={paths}
+            variant="banner"
+            saving={savingDataDir}
+            onPickFolder={() => void handlePickDataDir()}
+            onSavePath={(p) => void handleSaveDataDir(p)}
+            onOpenFolder={(p) => void handleOpenFolder(p)}
+          />
+        )}
         {tab === 'dashboard' && (
           <DashboardPage
             device={device}
@@ -221,8 +278,11 @@ export function App() {
         {tab === 'package' && (
           <PackagePage
             pkg={state?.package ?? null}
+            paths={paths}
             busy={busy}
             onRefreshState={() => void loadState()}
+            onPickDataDir={() => void handlePickDataDir()}
+            onOpenFolder={(p) => void handleOpenFolder(p)}
             onNotify={notify}
           />
         )}
@@ -233,18 +293,35 @@ export function App() {
           <SafetyPage
             device={device}
             pkg={state?.package ?? null}
+            paths={paths}
             busy={busy}
+            onPickDataDir={() => void handlePickDataDir()}
+            onOpenFolder={(p) => void handleOpenFolder(p)}
             onNotify={notify}
           />
         )}
         {tab === 'root' && (
           <RootPage
             sources={state?.manager_sources ?? []}
+            paths={paths}
             busy={busy}
+            onPickDataDir={() => void handlePickDataDir()}
+            onOpenFolder={(p) => void handleOpenFolder(p)}
             onNotify={notify}
           />
         )}
-        {tab === 'tools' && <ToolsPage device={device} busy={busy} onNotify={notify} />}
+        {tab === 'tools' && (
+          <ToolsPage
+            device={device}
+            paths={paths}
+            savingDataDir={savingDataDir}
+            busy={busy}
+            onPickDataDir={() => void handlePickDataDir()}
+            onSaveDataDir={(p) => void handleSaveDataDir(p)}
+            onOpenFolder={(p) => void handleOpenFolder(p)}
+            onNotify={notify}
+          />
+        )}
       </Shell>
 
       {/* 顶部浮层提示 */}

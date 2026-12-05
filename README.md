@@ -51,7 +51,7 @@ Lrom 共用同一套一加安全刷机核心，提供两种发行形态按需选
 
 ```bash
 # 安装 .deb（自动补齐 python3-gi / WebKitGTK / adb / fastboot）
-sudo apt install ./dist/lrom_0.10.0_all.deb
+sudo apt install ./dist/lrom_0.10.1_all.deb
 
 # 从应用菜单打开「Lrom 一加线刷工具箱」，或终端启动：
 lrom-desktop        # 现代桌面图形界面（支持暗/亮主题与字体缩放）
@@ -61,22 +61,23 @@ lrom                # 零依赖终端交互菜单
 ### 形态二：免安装终端 CLI 版（零依赖，解压即用）
 
 ```bash
-tar -xzf lrom-cli-0.10.0.tar.gz
-cd lrom-cli-0.10.0
+tar -xzf lrom-cli-0.10.1.tar.gz
+cd lrom-cli-0.10.1
 ./lrom              # 交互式终端主菜单
 ./lrom devices      # 或直接使用 CLI 子命令
 ```
 
 ### 数据目录说明（`.deb` 桌面版 vs 免安装终端 CLI 版）
 
-| 数据类型 | `.deb` 安装版（桌面 `lrom-desktop` 与终端 `lrom` 共用） | 免安装终端 CLI 版（解压目录内自包含） |
+| 数据类型 | `.deb` 安装版（桌面 `lrom-desktop` 与系统 `lrom` 共用） | 免安装终端 CLI 版（保持当前目录自包含） |
 |---|---|---|
-| **解包镜像目录** | `~/.local/share/lrom/work/` | `./work/` |
-| **Root 管理器与原厂 `init_boot`** | `~/.local/share/lrom/root-work/` | `./root-work/` |
-| **设备分区与字库备份（永久保护）** | `~/.local/share/lrom/backups/` | `./backups/` |
-| **用户配置（上次包路径等）** | `~/.config/lrom/config.json` | `~/.config/lrom/config.json` |
+| **统一根目录** | **使用者自定义目录**（首次启动在顶部通过原生文件夹选择器指定，也可随时更改或执行 `lrom data-dir <目录>`） | 当前解压目录 `./` |
+| **解包镜像目录** | `<自定义目录>/work/` | `./work/`（`lrom unpack` 默认 `./unpacked/`） |
+| **Root 管理器与原厂 `init_boot`** | `<自定义目录>/root-work/` | `./root-work/` |
+| **设备分区与字库备份（永久保护）** | `<自定义目录>/backups/` | `./backups/` |
+| **用户配置（自定义目录与上次包路径）** | `~/.config/lrom/config.json` | `~/.config/lrom/config.json`（不读取 `.deb` 自定义目录，互不干扰） |
 
-> 可通过环境变量 `LROM_DATA_DIR=/你的大容量路径` 统一自定义数据根目录（例如指向外接硬盘）。
+> 两种形态均支持通过环境变量 `LROM_DATA_DIR=/你的大容量路径` 临时覆盖数据根目录（例如指向外接硬盘）。
 > 无论使用桌面端还是 `lrom uninstall` 安全卸载，**`backups/` 均受硬保护，不会被自动删除**。
 
 ### 自行从源码一键构建双形态发布包
@@ -84,8 +85,8 @@ cd lrom-cli-0.10.0
 ```bash
 ./packaging/build_release.sh
 # 产物输出至：
-#   dist/lrom_0.10.0_all.deb
-#   dist/lrom-cli-0.10.0.tar.gz
+#   dist/lrom_0.10.1_all.deb
+#   dist/lrom-cli-0.10.1.tar.gz
 #   dist/SHA256SUMS.txt
 ```
 

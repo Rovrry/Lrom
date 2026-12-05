@@ -139,14 +139,16 @@ def _is_deb_installed() -> bool:
         return False
 
 
-def _default_work_base(repo_root: Path | None) -> Path:
+def _default_work_base(repo_root: Path | None, *, desktop_mode: bool = False) -> Path | None:
     if repo_root is not None:
         return repo_root
-    data_root = default_data_root()
+    data_root = default_data_root(desktop_mode=desktop_mode)
     if data_root is not None:
         return data_root
+    if desktop_mode or Path(__file__).resolve().as_posix().startswith("/usr/lib/lrom/"):
+        return None
     pkg_dir = Path(__file__).resolve()
-    # 源码目录：<repo>/src/lrom/core/uninstall.py
+    # 免安装便携版 / 源码目录：<repo>/src/lrom/core/uninstall.py
     return pkg_dir.parents[3]
 
 
@@ -156,22 +158,27 @@ def detect_install_info(
     home_dir: Path | None = None,
     config_dir: Path | None = None,
     deb_installed_override: bool | None = None,
+    desktop_mode: bool = False,
 ) -> InstallInfo:
     """探测当前 Lrom 的安装形态与可安全清理的路径清单。"""
     home = home_dir or Path.home()
     cfg_dir = config_dir or CONFIG_PATH.parent
-    base = _default_work_base(repo_root)
+    base = _default_work_base(repo_root, desktop_mode=desktop_mode)
 
     deb_installed = (
         deb_installed_override if deb_installed_override is not None else _is_deb_installed()
     )
     path_link = home / ".local" / "bin" / "lrom"
-    venv_dir = base / ".venv"
-    work_dir = base / "work"
-    root_work_dir = base / "root-work"
-    backups_dir = base / "backups"
+    venv_dir = (base / ".venv") if base is not None else None
+    work_dir = (base / "work") if base is not None else None
+    root_work_dir = (base / "root-work") if base is not None else None
+    backups_dir = (base / "backups") if base is not None else None
 
-    has_path_or_venv = path_link.is_symlink() or path_link.exists() or venv_dir.is_dir()
+    has_path_or_venv = (
+        path_link.is_symlink()
+        or path_link.exists()
+        or (venv_dir is not None and venv_dir.is_dir())
+    )
 
     if deb_installed:
         mode = "deb"
@@ -201,32 +208,32 @@ def detect_install_info(
         PathEntry(
             key="venv",
             label="本地 Python 虚拟环境（.venv）",
-            path=str(venv_dir),
-            exists=venv_dir.is_dir(),
-            size_bytes=_dir_size(venv_dir),
+            path=str(venv_dir) if venv_dir is not None else "",
+            exists=bool(venv_dir and venv_dir.is_dir()),
+            size_bytes=_dir_size(venv_dir) if venv_dir is not None else 0,
         ),
         PathEntry(
             key="work",
             label="临时解包镜像目录（work/）",
-            path=str(work_dir),
-            exists=work_dir.is_dir(),
-            size_bytes=_dir_size(work_dir),
+            path=str(work_dir) if work_dir is not None else "",
+            exists=bool(work_dir and work_dir.is_dir()),
+            size_bytes=_dir_size(work_dir) if work_dir is not None else 0,
         ),
         PathEntry(
             key="root_work",
             label="Root 临时目录（root-work/，含原厂 init_boot 留存）",
-            path=str(root_work_dir),
-            exists=root_work_dir.is_dir(),
-            size_bytes=_dir_size(root_work_dir),
+            path=str(root_work_dir) if root_work_dir is not None else "",
+            exists=bool(root_work_dir and root_work_dir.is_dir()),
+            size_bytes=_dir_size(root_work_dir) if root_work_dir is not None else 0,
         ),
     ]
 
     protected_backups = PathEntry(
         key="backups",
         label="设备分区备份目录（backups/，含不可再生 OCDT/字库，永久保护）",
-        path=str(backups_dir),
-        exists=backups_dir.is_dir(),
-        size_bytes=_dir_size(backups_dir),
+        path=str(backups_dir) if backups_dir is not None else "",
+        exists=bool(backups_dir and backups_dir.is_dir()),
+        size_bytes=_dir_size(backups_dir) if backups_dir is not None else 0,
         protected=True,
     )
 
@@ -236,7 +243,7 @@ def detect_install_info(
         deb_installed=deb_installed,
         items=items,
         protected_backups=protected_backups,
-        repo_dir=str(base),
+        repo_dir=str(base) if base is not None else "",
     )
 
 
@@ -259,6 +266,7 @@ def execute_uninstall(
     home_dir: Path | None = None,
     config_dir: Path | None = None,
     deb_installed_override: bool | None = None,
+    desktop_mode: bool = False,
     on_log: Callable[[str, str], None] | None = None,
 ) -> UninstallResult:
     """按用户勾选安全卸载 Lrom 自身与所选缓存，绝不触碰 backups/。"""
@@ -267,6 +275,7 @@ def execute_uninstall(
         home_dir=home_dir,
         config_dir=config_dir,
         deb_installed_override=deb_installed_override,
+        desktop_mode=desktop_mode,
     )
     res = UninstallResult()
 
@@ -274,7 +283,7 @@ def execute_uninstall(
         if on_log:
             on_log(msg, level)
 
-    by_key = {it.key: Path(it.path) for it in info.items}
+    by_key = {it.key: Path(it.path) for it in info.items if it.path}
     plan_targets: list[tuple[str, bool]] = [
         ("path_link", options.remove_path_link),
         ("venv", options.remove_path_link),
@@ -284,7 +293,9 @@ def execute_uninstall(
     ]
 
     for key, enabled in plan_targets:
-        target = by_key[key]
+        target = by_key.get(key)
+        if target is None:
+            continue
         if not enabled:
             res.skipped.append(f"{key}: {target}")
             continue

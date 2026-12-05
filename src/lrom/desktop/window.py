@@ -70,7 +70,44 @@ def run_window() -> int:
         done.wait(timeout=300)
         return result[0]
 
-    backend = DesktopBackend(start_monitor=True, file_dialog_cb=_open_rom_dialog)
+    def _open_folder_dialog(title: str, initial_dir: str | None = None) -> str | None:
+        done = threading.Event()
+        result: list[str | None] = [None]
+
+        def _show() -> bool:
+            parent = window_holder[0] if window_holder else None
+            dlg = Gtk.FileChooserDialog(
+                title=title,
+                parent=parent,
+                action=Gtk.FileChooserAction.SELECT_FOLDER,
+            )
+            dlg.add_buttons(
+                Gtk.STOCK_CANCEL,
+                Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_OPEN,
+                Gtk.ResponseType.OK,
+            )
+            if initial_dir:
+                p = Path(initial_dir).expanduser()
+                if p.is_dir():
+                    dlg.set_current_folder(str(p))
+                elif p.parent.is_dir():
+                    dlg.set_current_folder(str(p.parent))
+            if dlg.run() == Gtk.ResponseType.OK:
+                result[0] = dlg.get_filename()
+            dlg.destroy()
+            done.set()
+            return False
+
+        GLib.idle_add(_show)
+        done.wait(timeout=300)
+        return result[0]
+
+    backend = DesktopBackend(
+        start_monitor=True,
+        file_dialog_cb=_open_rom_dialog,
+        folder_dialog_cb=_open_folder_dialog,
+    )
     dev_url = os.environ.get("LROM_DEV_URL")
     httpd, port = start_desktop_server(backend, static_dir=STATIC_DIR)
     url = dev_url or f"http://127.0.0.1:{port}/"

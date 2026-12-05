@@ -14,20 +14,36 @@ import {
 import {
   api,
   formatBytes,
+  type DataPaths,
   type DeviceState,
   type FbdDiagnoseResponse,
   type SelfcheckResponse,
   type UninstallInfoResponse,
 } from '@/api/client';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { DataDirCard } from '@/components/DataDirCard';
 
 interface ToolsPageProps {
   device: DeviceState;
+  paths: DataPaths | null;
+  savingDataDir: boolean;
   busy: boolean;
+  onPickDataDir: () => void;
+  onSaveDataDir: (path: string) => void;
+  onOpenFolder: (path?: string) => void;
   onNotify: (msg: string, level?: 'info' | 'ok' | 'warn' | 'error') => void;
 }
 
-export function ToolsPage({ device, busy, onNotify }: ToolsPageProps) {
+export function ToolsPage({
+  device,
+  paths,
+  savingDataDir,
+  busy,
+  onPickDataDir,
+  onSaveDataDir,
+  onOpenFolder,
+  onNotify,
+}: ToolsPageProps) {
   const [selfcheck, setSelfcheck] = useState<SelfcheckResponse | null>(null);
   const [checking, setChecking] = useState(false);
   const [diag, setDiag] = useState<FbdDiagnoseResponse | null>(null);
@@ -65,7 +81,7 @@ export function ToolsPage({ device, busy, onNotify }: ToolsPageProps) {
   useEffect(() => {
     void runCheck();
     void loadUninstallInfo();
-  }, []);
+  }, [paths?.data_dir]);
 
   const handleReboot = async (target: 'system' | 'bootloader' | 'fastboot' | 'recovery') => {
     try {
@@ -124,6 +140,18 @@ export function ToolsPage({ device, busy, onNotify }: ToolsPageProps) {
           一站式检查 adb / fastboot / udev 权限、切换设备重启模式、执行 FastbootD 诊断修复或安全卸载工具箱。
         </p>
       </div>
+
+      {/* 统一自定义数据目录设置 */}
+      {paths && (
+        <DataDirCard
+          paths={paths}
+          variant="card"
+          saving={savingDataDir}
+          onPickFolder={onPickDataDir}
+          onSavePath={onSaveDataDir}
+          onOpenFolder={onOpenFolder}
+        />
+      )}
 
       {/* 环境自检 */}
       <div className="rounded-2xl border border-border-subtle bg-surface p-5">

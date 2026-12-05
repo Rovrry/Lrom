@@ -56,6 +56,17 @@ export interface ManagerSourceItem {
   repo: string;
 }
 
+export interface DataPaths {
+  configured: boolean;
+  data_dir: string;
+  work_dir: string;
+  root_work_dir: string;
+  backups_dir: string;
+  suggested_data_dir: string;
+  config_path: string;
+  is_deb: boolean;
+}
+
 export interface AppStateResponse {
   version: string;
   device: DeviceState;
@@ -63,6 +74,7 @@ export interface AppStateResponse {
   active_task: TaskInfo | null;
   recent_tasks: TaskInfo[];
   manager_sources: ManagerSourceItem[];
+  paths?: DataPaths;
 }
 
 export interface SelfcheckItem {
@@ -203,6 +215,21 @@ export const api = {
   refreshDevice: () => request<{ device: DeviceState }>('/api/device/refresh', { method: 'POST' }),
   getSelfcheck: () => request<SelfcheckResponse>('/api/selfcheck'),
   openRomDialog: () => request<{ path: string }>('/api/dialog/open-rom', { method: 'POST' }),
+  selectFolderDialog: (initialDir?: string) =>
+    request<{ path: string }>('/api/dialog/select-folder', {
+      method: 'POST',
+      body: JSON.stringify({ initial_dir: initialDir ?? '' }),
+    }),
+  setDataDir: (path: string) =>
+    request<{ paths: DataPaths }>('/api/settings/data-dir', {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
+  openFolder: (path?: string) =>
+    request<{ ok: boolean; path: string }>('/api/dialog/open-folder', {
+      method: 'POST',
+      body: JSON.stringify({ path: path ?? '' }),
+    }),
   inspectRom: (path: string) =>
     request<InspectResponse>('/api/package/inspect', {
       method: 'POST',

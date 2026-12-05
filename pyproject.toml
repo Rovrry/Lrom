@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lrom"
-version = "0.10.0"
+version = "0.10.1"
 description = "Linux 原生一加（OnePlus）设备线刷工具箱（桌面 GUI + 零依赖 CLI/TUI）"
 readme = "README.md"
 requires-python = ">=3.10"
