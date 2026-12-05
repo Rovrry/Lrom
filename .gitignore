@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+.venv/
+venv/
+
+# Test
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Lrom 运行产物
+work/
+root-work/
+*.log
+logs/
+out/
+
+# ROM / 固件（绝不入库）
+*.img
+*.bin
+*.ofp
+*.ops
+*.ozip
+*.tgz
+*.zip
+payload.bin
+payload_properties.txt
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# 备份文件
+backups/
+plans/
+
+# 解包产物
+unpacked/
+
+# 开发笔记与个人记录本地留存，不随仓库发布
+# （实验报告与社区证据链调研在 docs/ 下，属公开内容）
+docs/DEVNOTES.md
+*.local.md
+*.txt
