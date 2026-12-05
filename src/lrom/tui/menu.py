@@ -1718,7 +1718,9 @@ def _ensure_root_manager(mon) -> Path | None:
     """
     from ..core.manager_fetch import MANAGER_SOURCES
 
-    workdir = Path("root-work")
+    from ..device.tools import default_dir
+
+    workdir = default_dir("root-work")
     existing = sorted(workdir.glob("*.apk")) if workdir.is_dir() else []
 
     print(f"  {_color('Root 管理器（APK）', C.BOLD)}")
@@ -1916,7 +1918,9 @@ def _menu_root_rollback(sess: "Session", mon) -> None:
         target = None
 
     if target is None:
-        workdir = Path("root-work")
+        from ..device.tools import default_dir
+
+        workdir = default_dir("root-work")
         # 优先找独立副本（.img）；没有则读指纹记录（.json）里的 source 路径
         backups = sorted(
             workdir.glob("init_boot-stock-*.img"),

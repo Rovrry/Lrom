@@ -1,0 +1,15 @@
+Package: lrom
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: all
+Maintainer: Lrom Contributors <lrom@users.noreply.github.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, adb, fastboot
+Recommends: android-sdk-platform-tools-common
+Homepage: https://github.com/Rovrry/Lrom
+Description: Linux native OnePlus ROM flashing toolkit (Desktop GUI + CLI)
+ Lrom is a Linux-native flashing toolkit focused on OnePlus devices.
+ It provides a modern WebKitGTK desktop interface alongside a zero-dependency
+ CLI/TUI, featuring payload.bin full-OTA verification, ARB anti-rollback
+ protection, Virtual A/B snapshot guards, partition backup, and offline root.

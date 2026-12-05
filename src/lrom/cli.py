@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from . import __version__
+from .device.tools import default_dir
 from .ui import (
     C,
     _style_to_bg,
@@ -192,12 +193,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="只备份指定分区（省略则默认全备份：设备上全部实际分区，排除 userdata/cache）",
     )
-    pb.add_argument("-o", "--output", default="backups", help="备份根目录（默认 backups/）")
+    pb.add_argument("-o", "--output", default=str(default_dir("backups")), help="备份根目录（便携版默认 backups/，.deb 版默认 ~/.local/share/lrom/backups/）")
     pb.add_argument("--adb-port", type=int, default=None, help="adb server 端口")
     pb.set_defaults(func=cmd_backup)
 
     pf = sub.add_parser("fulldump", help="字库备份（全分区 + GPT + RawProgram XML，需 root）")
-    pf.add_argument("-o", "--output", default="backups", help="输出根目录（默认 backups/）")
+    pf.add_argument("-o", "--output", default=str(default_dir("backups")), help="输出根目录（便携版默认 backups/，.deb 版默认 ~/.local/share/lrom/backups/）")
     pf.add_argument(
         "--include-super", action="store_true",
         help="包含 super（9GB+，默认排除；系统分区可由官方包重刷）",
@@ -367,8 +368,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pr.add_argument(
         "--workdir",
-        default="root-work",
-        help="工作目录，存放 patch 产物与原厂底图（默认 root-work/）",
+        default=str(default_dir("root-work")),
+        help="工作目录，存放 patch 产物与原厂底图（便携版默认 root-work/，.deb 版默认 ~/.local/share/lrom/root-work/）",
     )
     pr.add_argument("--adb-port", type=int, default=None, help="adb server 端口")
     pr.set_defaults(func=cmd_root)
@@ -397,8 +398,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pm.add_argument(
         "--dest",
-        default="root-work",
-        help="保存目录（默认 root-work/）",
+        default=str(default_dir("root-work")),
+        help="保存目录（便携版默认 root-work/，.deb 版默认 ~/.local/share/lrom/root-work/）",
     )
     pm.add_argument(
         "--asset",
@@ -411,6 +412,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="跳过下载前确认",
     )
     pm.set_defaults(func=cmd_fetch_manager)
+
+    # uninstall
+    pu = sub.add_parser("uninstall", help="安全卸载 Lrom 本体与配置（永久保护 backups/）")
+    pu.add_argument("--dry-run", action="store_true", help="只预演将清理的项目，不执行删除")
+    pu.add_argument("--yes", action="store_true", help="跳过交互确认")
+    pu.add_argument("--keep-config", action="store_true", help="保留 ~/.config/lrom 配置")
+    pu.add_argument("--remove-work", action="store_true", help="同时清理临时解包目录 work/")
+    pu.add_argument("--remove-root-work", action="store_true", help="同时清理 root-work/")
+    pu.add_argument("--purge-deb", action="store_true", help="若为 .deb 安装，一并卸载软件包")
+    pu.set_defaults(func=cmd_uninstall)
 
     return p
 
@@ -927,7 +938,7 @@ def cmd_unpack(args: argparse.Namespace) -> int:
         try:
             from .core.unpack import prune_other_unpacked
 
-            bases = [Path("work"), Path("unpacked")]
+            bases = [default_dir("work"), Path("unpacked")]
             if out_dir.parent not in bases:
                 bases.append(out_dir.parent)
             prune_other_unpacked(out_dir, bases)
@@ -2037,6 +2048,48 @@ def cmd_selfcheck(args: argparse.Namespace) -> int:
     from .device.selfcheck import Level
 
     return 1 if any(i.level is Level.ERROR for i in items) else 0
+
+
+def cmd_uninstall(args: argparse.Namespace) -> int:
+    """安全卸载 Lrom 自身与所选缓存（永久保护 backups/）。"""
+    from .core.uninstall import UninstallOptions, detect_install_info, execute_uninstall
+
+    info = detect_install_info()
+    print()
+    print(paint(f"  Lrom 安全卸载 · 当前形态：{info.mode_label}", C.BOLD))
+    print()
+    for it in info.items:
+        state = f"{format_bytes(it.size_bytes)}" if it.exists else "不存在"
+        print(f"    · {it.label}: {it.path} ({state})")
+    if info.protected_backups and info.protected_backups.exists:
+        print(
+            paint(
+                f"    [受保护] {info.protected_backups.label}: "
+                f"{info.protected_backups.path} ({format_bytes(info.protected_backups.size_bytes)})",
+                C.GREEN,
+            )
+        )
+    print()
+
+    opts = UninstallOptions(
+        remove_deb=bool(args.purge_deb),
+        remove_path_link=True,
+        remove_config=not bool(args.keep_config),
+        remove_work=bool(args.remove_work),
+        remove_root_work=bool(args.remove_root_work),
+        dry_run=bool(args.dry_run),
+        use_pkexec=False,
+    )
+
+    if not args.dry_run and not args.yes:
+        ans = input("  确认执行以上卸载操作？(输入 yes 确认，其他取消): ").strip().lower()
+        if ans != "yes":
+            print("  已取消卸载。")
+            return 0
+
+    res = execute_uninstall(opts, on_log=lambda m, _lvl: print(f"  {m}"))
+    print()
+    return 0 if res.ok else 1
 
 
 def _find_stock_image(explicit: Path | None) -> Path | None:

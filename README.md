@@ -36,15 +36,57 @@ Lrom 是一个**零第三方依赖**（仅使用 Python 标准库）的 Linux �
 
 ---
 
-## 快速开始（无需安装）
+## 双形态分发选择
 
-Lrom 仅依赖 Python >= 3.10 标准库，克隆后即可直接运行：
+Lrom 共用同一套一加安全刷机核心，提供两种发行形态按需选择：
+
+| 形态 | 发行产物 | 适用场景 | 依赖与卸载 |
+|---|---|---|---|
+| **Debian / Ubuntu 桌面版（`.deb`）** | `lrom_<ver>_all.deb` | 桌面图形界面（支持暗/亮双主题、字体缩放、原生文件选择、实时日志）+ 终端命令 | `sudo apt install ./lrom_*.deb` 自动配齐；支持应用内安全一键卸载或 `apt purge lrom` |
+| **免安装终端 CLI 版（`.tar.gz`）** | `lrom-cli-<ver>.tar.gz` | 纯终端 / SSH / Arch / Fedora / 不想安装软件包的用户 | **零第三方依赖**（仅 Python 3.10+），解压即运行 `./lrom`，删目录即卸载 |
+
+## 快速开始
+
+### 形态一：安装 `.deb` 桌面版（推荐 Ubuntu / Debian 用户）
 
 ```bash
-git clone https://github.com/Rovrry/Lrom.git
-cd Lrom
-./lrom              # 进入交互式主菜单
+# 安装 .deb（自动补齐 python3-gi / WebKitGTK / adb / fastboot）
+sudo apt install ./dist/lrom_0.10.0_all.deb
+
+# 从应用菜单打开「Lrom 一加线刷工具箱」，或终端启动：
+lrom-desktop        # 现代桌面图形界面（支持暗/亮主题与字体缩放）
+lrom                # 零依赖终端交互菜单
+```
+
+### 形态二：免安装终端 CLI 版（零依赖，解压即用）
+
+```bash
+tar -xzf lrom-cli-0.10.0.tar.gz
+cd lrom-cli-0.10.0
+./lrom              # 交互式终端主菜单
 ./lrom devices      # 或直接使用 CLI 子命令
+```
+
+### 数据目录说明（`.deb` 桌面版 vs 免安装终端 CLI 版）
+
+| 数据类型 | `.deb` 安装版（桌面 `lrom-desktop` 与终端 `lrom` 共用） | 免安装终端 CLI 版（解压目录内自包含） |
+|---|---|---|
+| **解包镜像目录** | `~/.local/share/lrom/work/` | `./work/` |
+| **Root 管理器与原厂 `init_boot`** | `~/.local/share/lrom/root-work/` | `./root-work/` |
+| **设备分区与字库备份（永久保护）** | `~/.local/share/lrom/backups/` | `./backups/` |
+| **用户配置（上次包路径等）** | `~/.config/lrom/config.json` | `~/.config/lrom/config.json` |
+
+> 可通过环境变量 `LROM_DATA_DIR=/你的大容量路径` 统一自定义数据根目录（例如指向外接硬盘）。
+> 无论使用桌面端还是 `lrom uninstall` 安全卸载，**`backups/` 均受硬保护，不会被自动删除**。
+
+### 自行从源码一键构建双形态发布包
+
+```bash
+./packaging/build_release.sh
+# 产物输出至：
+#   dist/lrom_0.10.0_all.deb
+#   dist/lrom-cli-0.10.0.tar.gz
+#   dist/SHA256SUMS.txt
 ```
 
 卸载方式：直接删除仓库目录即可，不在系统残留文件。
@@ -97,6 +139,7 @@ sudo dnf install android-tools
 | `lrom root` | 自动化修补并刷入 `init_boot` 获取 Root（离线流程，留存原厂备份） |
 | `lrom fetch-manager` | 从 GitHub 官方 Release 下载 Root 管理器 APK（**唯一联网命令**，强制 HTTPS + SHA-256 校验） |
 | `lrom unlock` / `lrom relock` | Bootloader 解锁 / 双槽校验后回锁 |
+| `lrom uninstall` | 安全卸载 Lrom 本体/配置/临时缓存（永久保护 `backups/`） |
 
 ### 典型命令行流程
 
@@ -154,17 +197,19 @@ Lrom 结合「设备/包内 `xbl_config` 直接解析」与内置实测表（同
 
 ```text
 Lrom/
-├── lrom                    # 零依赖直接启动脚本
+├── lrom                    # 零依赖终端启动脚本
+├── lrom-desktop            # 本地桌面图形界面启动脚本
 ├── install.sh              # 可选：加入用户 PATH
 ├── uninstall.sh            # 卸载 PATH 链接与本地环境
-├── pyproject.toml          # 工程元数据与 pytest / ruff 配置
+├── pyproject.toml          # Python 工程元数据与 pytest / ruff 配置
+├── frontend/               # 现代桌面前端（Vite + React 19 + TypeScript + Tailwind v4 + Phosphor Icons）
+├── packaging/
+│   └── deb/                # 标准 Debian 打包工程（build_deb.sh / control.in / lrom.desktop / lrom.svg）
 ├── src/lrom/
-│   ├── ui.py               # 统一终端样式与纯标准库排版组件（面板/表格/双列）
+│   ├── desktop/            # 桌面本地 API / SSE 任务流与 GTK3+WebKitGTK 原生窗口壳
+│   ├── ui.py               # 终端统一渲染与纯标准库排版组件
 │   ├── cli.py              # CLI 子命令入口
-│   ├── tui/
-│   │   ├── session.py      # 会话状态与 FlashMode 定义
-│   │   ├── layout.py       # 顶部仪表盘与自适应双列/单列主菜单渲染
-│   │   └── menu.py         # 交互式菜单调度与子流程
+│   ├── tui/                # 终端双列/单列交互界面
 │   ├── core/               # payload / package / plan / flash / arb / edl / backup / root / unlock / relock
 │   └── device/             # discover / runner / monitor / selfcheck / tools
 ├── tests/unit/             # 全离线单元测试套件（不触碰真实设备）

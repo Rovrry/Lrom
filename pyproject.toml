@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lrom"
-version = "0.9.2"
-description = "Linux 原生一加（OnePlus）设备线刷工具箱，零第三方依赖"
+version = "0.10.0"
+description = "Linux 原生一加（OnePlus）设备线刷工具箱（桌面 GUI + 零依赖 CLI/TUI）"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-or-later" }
@@ -36,9 +36,13 @@ Issues = "https://github.com/Rovrry/Lrom/issues"
 
 [project.scripts]
 lrom = "lrom.cli:main"
+lrom-desktop = "lrom.desktop:launch_desktop"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"lrom.desktop" = ["static/*", "static/**/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

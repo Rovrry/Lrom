@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Lrom OnePlus Toolkit
+Name[zh_CN]=Lrom 一加线刷工具箱
+Comment=Linux native OnePlus ROM flashing toolkit with ARB & Virtual A/B protection
+Comment[zh_CN]=Linux 原生一加（OnePlus）设备线刷工具箱（ARB 防熔断 / 预演 / 备份 / 救砖）
+Exec=/usr/bin/lrom-desktop
+Icon=lrom
+Terminal=false
+Categories=Utility;System;Development;
+Keywords=OnePlus;Android;Fastboot;ADB;ROM;Flash;
+StartupNotify=true

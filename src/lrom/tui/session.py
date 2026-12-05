@@ -63,10 +63,10 @@ class Session:
     """交互式菜单会话状态。"""
 
     def __init__(self) -> None:
-        from ..device.tools import load_config
+        from ..device.tools import default_dir, load_config
 
         self.package: Path | None = None
-        self.work_dir: Path = Path("work")
+        self.work_dir: Path = default_dir("work")
         self._cached_version: str | None = None
         self._cached_version_for: str | None = None
         self._cached_info = None

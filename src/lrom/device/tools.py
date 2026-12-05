@@ -21,6 +21,35 @@ CONFIG_PATH = Path(
     os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")
 ) / "lrom" / "config.json"
 
+
+def is_system_deb_install() -> bool:
+    """判断当前是否从 Debian 软件包（/usr/lib/lrom）运行。"""
+    return Path(__file__).resolve().as_posix().startswith("/usr/lib/lrom/")
+
+
+def default_data_root() -> Path | None:
+    """返回数据根目录。
+
+    优先级：
+      1. 环境变量 ``LROM_DATA_DIR``（自定义大空间目录）
+      2. ``.deb`` 安装形态：固定使用 XDG 目录 ``~/.local/share/lrom``，
+         确保桌面菜单启动的 ``lrom-desktop`` 与任意目录终端启动的 ``lrom`` 共用同一套路径
+      3. 免安装便携版 / 源码目录：返回 None（保持当前目录自包含）
+    """
+    if env_dir := os.environ.get("LROM_DATA_DIR"):
+        return Path(env_dir).expanduser()
+    if is_system_deb_install():
+        xdg = os.environ.get("XDG_DATA_HOME")
+        base = Path(xdg).expanduser() if xdg else (Path.home() / ".local" / "share")
+        return base / "lrom"
+    return None
+
+
+def default_dir(name: str) -> Path:
+    """获取 ``work`` / ``backups`` / ``root-work`` 的默认目录。"""
+    root = default_data_root()
+    return (root / name) if root is not None else Path(name)
+
 _FALLBACK_DIRS = (
     "/usr/lib/android-sdk/platform-tools",
     "/usr/local/lib/android-sdk/platform-tools",

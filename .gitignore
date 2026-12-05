@@ -15,12 +15,14 @@ venv/
 .coverage
 htmlcov/
 
-# Lrom 运行产物
+# Lrom 运行产物与前端构建产物
 work/
 root-work/
 *.log
 logs/
 out/
+frontend/node_modules/
+src/lrom/desktop/static/
 
 # ROM / 固件（绝不入库）
 *.img

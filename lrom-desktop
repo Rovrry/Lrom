@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Lrom 桌面端启动脚本（GTK3 + WebKitGTK 原生窗口，直接调用系统 python3-gi）。
+
+set -euo pipefail
+
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PYTHONPATH="$SRC_DIR/src${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m lrom.desktop "$@"

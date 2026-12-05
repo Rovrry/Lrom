@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@theme {
+  /* 默认暗色主题（OLED 工业精密暗色 + 一加红强调） */
+  --color-canvas: #090c12;
+  --color-sidebar: #0d111a;
+  --color-surface: #121824;
+  --color-surface-elevated: #171f2e;
+  --color-surface-hover: #1d2739;
+  --color-border-subtle: #232d40;
+  --color-border-strong: #334155;
+
+  --color-brand: #eb0028;
+  --color-brand-hover: #ff1e42;
+  --color-ok: #22c55e;
+  --color-warn: #f59e0b;
+  --color-danger: #ef4444;
+  --color-info: #38bdf8;
+
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #94a3b8;
+  --color-text-muted: #64748b;
+
+  /* 语义警报文字色（在对应浅底警报条上保持 >= 7:1 对比度） */
+  --color-danger-ink: #fee2e2;
+  --color-warn-ink: #fef3c7;
+  --color-ok-ink: #dcfce7;
+
+  --font-sans: "IBM Plex Sans", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --scrollbar-thumb: #283347;
+  --scrollbar-thumb-hover: #3d4d68;
+}
+
+/* 亮色主题（洁净一加工业亮色，全文字对比度 >= 4.5:1） */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-canvas: #f2f5fa;
+  --color-sidebar: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #eef2f7;
+  --color-surface-hover: #e2e8f0;
+  --color-border-subtle: #dce3ee;
+  --color-border-strong: #c2cddf;
+
+  --color-brand: #d90025;
+  --color-brand-hover: #b8001f;
+  --color-ok: #15803d;
+  --color-warn: #b45309;
+  --color-danger: #dc2626;
+  --color-info: #0284c7;
+
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748b;
+
+  --color-danger-ink: #7f1d1d;
+  --color-warn-ink: #78350f;
+  --color-ok-ink: #14532d;
+
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-text-primary);
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-info);
+    outline-offset: 2px;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
