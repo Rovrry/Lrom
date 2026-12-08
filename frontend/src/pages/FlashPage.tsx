@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  CheckCircle,
   CheckSquare,
   Flame,
   Lightning,
@@ -67,7 +68,7 @@ export function FlashPage({ pkg, busy, onNotify }: FlashPageProps) {
     setConfirmOpen(false);
     try {
       await api.executeFlash({ mode, wipe, confirmed: true });
-      onNotify('线刷任务已启动，请关注底部实时日志，过程中切勿断开数据线。', 'info');
+      onNotify('线刷任务已启动，请关注右侧实时日志，过程中切勿断开数据线。', 'info');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '线刷启动被拦截', 'error');
     }
@@ -76,162 +77,214 @@ export function FlashPage({ pkg, busy, onNotify }: FlashPageProps) {
   const arbBlocked = Boolean(dryRun?.arb.blocks);
   const deviceBlocked = Boolean(dryRun?.device_blocked);
   const canFlash = Boolean(pkg?.unpacked) && !busy && !arbBlocked && !deviceBlocked;
+  const activeMode = MODES.find((m) => m.id === mode) ?? MODES[0];
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-text-primary">一加线刷与预演检查</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          两阶段安全刷写（Fastboot 物理分区 → FastbootD 逻辑分区），刷写完成后绝不自动重启设备。
-        </p>
-      </div>
+      {/* 自适应主从双栏：左 5 列模式与清理选项，右 7 列预演控制与详情报告 */}
+      <div className="grid items-start gap-5 xl:grid-cols-12">
+        {/* 左 5 列：四档模式与 fastboot -w 开关 */}
+        <div className="space-y-4 xl:col-span-5">
+          <section className="surface-card rounded-2xl border border-border-subtle p-5">
+            <div className="mb-3.5">
+              <h1 className="text-base font-semibold text-text-primary">选择线刷模式</h1>
+              <p className="mt-0.5 text-xs text-text-secondary">
+                两阶段刷写（Fastboot 物理分区 → FastbootD 逻辑分区），刷完绝不自动重启。
+              </p>
+            </div>
 
-      {/* 四档线刷模式选择 */}
-      <div className="grid gap-3 md:grid-cols-2">
-        {MODES.map((m) => {
-          const selected = mode === m.id;
-          return (
+            <div className="space-y-2.5" role="radiogroup" aria-label="一加线刷模式">
+              {MODES.map((m) => {
+                const selected = mode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setMode(m.id)}
+                    className={`w-full rounded-xl border p-3.5 text-left transition-colors ${
+                      selected
+                        ? 'border-brand/70 bg-brand/8'
+                        : 'border-border-subtle bg-canvas/60 hover:border-border-strong hover:bg-surface-elevated'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                            selected ? 'border-brand bg-brand' : 'border-border-strong'
+                          }`}
+                        >
+                          {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                        </span>
+                        <span className="text-sm font-semibold text-text-primary">{m.title}</span>
+                      </div>
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+                          selected
+                            ? 'bg-brand/15 text-text-primary'
+                            : 'bg-surface-elevated text-text-secondary'
+                        }`}
+                      >
+                        {m.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 pl-6 text-xs leading-relaxed text-text-secondary">{m.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="surface-card rounded-2xl border border-border-subtle p-5">
             <button
-              key={m.id}
               type="button"
-              onClick={() => setMode(m.id)}
-              className={`rounded-2xl border p-4 text-left transition-all duration-150 ${
-                selected
-                  ? 'border-brand bg-brand/10 shadow-xs'
-                  : 'border-border-subtle bg-surface hover:border-border-strong hover:bg-surface-elevated'
-              }`}
+              role="checkbox"
+              aria-checked={wipe}
+              onClick={() => setWipe((w) => !w)}
+              className="flex w-full items-start gap-3 text-left"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-text-primary">{m.title}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    selected ? 'bg-brand text-white' : 'bg-surface-elevated text-text-secondary'
-                  }`}
-                >
-                  {m.badge}
-                </span>
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-text-secondary">{m.desc}</p>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 数据清理选项与操作栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-5">
-        <button
-          type="button"
-          onClick={() => setWipe((w) => !w)}
-          className="flex items-start gap-3 text-left"
-        >
-          {wipe ? (
-            <CheckSquare size={20} weight="fill" className="mt-0.5 shrink-0 text-warn" />
-          ) : (
-            <Square size={20} className="mt-0.5 shrink-0 text-text-muted" />
-          )}
-          <div>
-            <div className="text-sm font-medium text-text-primary">
-              刷完后清空用户数据（<code className="font-mono text-xs text-warn">fastboot -w</code>）
-            </div>
-            <p className="mt-0.5 text-xs text-text-secondary">
-              跨版本降级或救砖时必须勾选（否则 FBE 加密不兼容会卡开机）；同版本重刷或正常升级请保持关闭。
-            </p>
-          </div>
-        </button>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={handleDryRun}
-            disabled={loadingDry || !pkg}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border-strong bg-surface-elevated px-4 py-2.5 text-xs font-semibold text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-45"
-          >
-            <Play size={14} weight="fill" aria-hidden="true" />
-            {loadingDry ? '预演中...' : '生成预演报告 (只读)'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirmOpen(true)}
-            disabled={!canFlash}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Lightning size={15} weight="bold" aria-hidden="true" />
-            执行线刷
-          </button>
-        </div>
-      </div>
-
-      {/* 预演结果展示 */}
-      {dryRun && (
-        <div className="space-y-4">
-          {dryRun.device_blocked && (
-            <div className="flex items-start gap-3 rounded-2xl border border-danger bg-danger/15 p-4 text-sm text-danger-ink">
-              <ShieldWarning size={24} weight="fill" className="mt-0.5 shrink-0 text-danger" />
-              <div className="space-y-1">
-                <div className="font-bold">型号不匹配：已硬阻止刷入当前设备</div>
-                {dryRun.device_match
-                  .filter((m) => m.severity === '阻止')
-                  .map((m, idx) => (
-                    <p key={idx} className="text-xs font-medium">
-                      · {m.message}
-                    </p>
-                  ))}
-              </div>
-            </div>
-          )}
-
-          {dryRun.arb.blocks && (
-            <div className="flex items-start gap-3 rounded-2xl border border-danger bg-danger/15 p-4 text-sm text-danger-ink">
-              <ShieldWarning size={22} weight="duotone" className="mt-0.5 shrink-0 text-danger" />
+              {wipe ? (
+                <CheckSquare size={20} weight="fill" className="mt-0.5 shrink-0 text-warn" />
+              ) : (
+                <Square size={20} className="mt-0.5 shrink-0 text-text-muted" />
+              )}
               <div>
-                <div className="font-bold text-danger">ARB 熔断保护已拦截刷写</div>
-                <p className="mt-1 text-xs">{dryRun.arb.message}</p>
+                <div className="text-sm font-medium text-text-primary">
+                  刷完后清空用户数据（<code className="font-mono text-xs text-warn">fastboot -w</code>）
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                  跨版本降级或救砖时必须勾选（否则 FBE 加密不兼容会卡开机）；同版本重刷或正常升级保持关闭即可。
+                </p>
+              </div>
+            </button>
+          </section>
+        </div>
+
+        {/* 右 7 列：常驻执行控制卡 + 预演详情报告 */}
+        <div className="space-y-4 xl:sticky xl:top-0 xl:col-span-7">
+          <section className="surface-card rounded-2xl border border-border-subtle p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-text-primary">
+                    当前方案：{activeMode.title}
+                  </span>
+                  <span className="rounded-md bg-surface-elevated px-2 py-0.5 text-xs text-text-secondary">
+                    {wipe ? '清空数据' : '保留数据'}
+                  </span>
+                </div>
+                <div className="mt-1 truncate font-mono text-xs text-text-muted">
+                  {pkg
+                    ? `${pkg.name}${pkg.unpacked ? `（已解包 ${pkg.unpacked_count} 镜像）` : '（尚未解包）'}`
+                    : '尚未选择 ROM 包，请先前往「ROM 分析解包」'}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleDryRun}
+                  disabled={loadingDry || !pkg}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border-strong bg-surface-elevated px-4 text-xs font-semibold text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-45"
+                >
+                  <Play size={14} weight="fill" aria-hidden="true" />
+                  {loadingDry ? '预演中...' : '生成预演报告 (只读)'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmOpen(true)}
+                  disabled={!canFlash}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Lightning size={15} weight="bold" aria-hidden="true" />
+                  执行线刷
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {!dryRun ? (
+            <div className="surface-card flex flex-col items-center justify-center rounded-2xl border border-dashed border-border-strong px-6 py-12 text-center">
+              <CheckCircle size={32} weight="duotone" className="mb-2.5 text-text-muted" aria-hidden="true" />
+              <div className="text-sm font-semibold text-text-primary">建议刷前先点击「生成预演报告」</div>
+              <p className="mt-1 max-w-md text-xs leading-relaxed text-text-secondary">
+                预演为纯只读校验：自动核对机型代号一致性、ARB 熔断风险、镜像完整度以及两阶段待刷分区体积。
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {dryRun.device_blocked && (
+                <div className="flex items-start gap-3 rounded-2xl border border-danger bg-danger/15 p-4 text-sm text-danger-ink">
+                  <ShieldWarning size={24} weight="fill" className="mt-0.5 shrink-0 text-danger" />
+                  <div className="space-y-1">
+                    <div className="font-bold">型号不匹配：已硬阻止刷入当前设备</div>
+                    {dryRun.device_match
+                      .filter((m) => m.severity === '阻止')
+                      .map((m, idx) => (
+                        <p key={idx} className="text-xs font-medium">
+                          · {m.message}
+                        </p>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              {dryRun.arb.blocks && (
+                <div className="flex items-start gap-3 rounded-2xl border border-danger bg-danger/15 p-4 text-sm text-danger-ink">
+                  <ShieldWarning size={22} weight="duotone" className="mt-0.5 shrink-0 text-danger" />
+                  <div>
+                    <div className="font-bold text-danger">ARB 熔断保护已拦截刷写</div>
+                    <p className="mt-1 text-xs">{dryRun.arb.message}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="surface-card rounded-xl border border-border-subtle p-3.5">
+                  <div className="text-xs text-text-muted">阶段一 Fastboot</div>
+                  <div className="tabular-nums mt-1 font-mono text-base font-bold text-text-primary">
+                    {dryRun.plan.summary.fastboot_ops} 分区
+                  </div>
+                </div>
+                <div className="surface-card rounded-xl border border-border-subtle p-3.5">
+                  <div className="text-xs text-text-muted">阶段二 FastbootD</div>
+                  <div className="tabular-nums mt-1 font-mono text-base font-bold text-info">
+                    {dryRun.plan.summary.fastbootd_ops} 逻辑
+                  </div>
+                </div>
+                <div className="surface-card rounded-xl border border-border-subtle p-3.5">
+                  <div className="text-xs text-text-muted">写入体积</div>
+                  <div className="tabular-nums mt-1 font-mono text-base font-bold text-text-primary">
+                    {formatBytes(dryRun.plan.summary.total_bytes)}
+                  </div>
+                </div>
+                <div className="surface-card rounded-xl border border-border-subtle p-3.5">
+                  <div className="text-xs text-text-muted">跳过保护分区</div>
+                  <div className="tabular-nums mt-1 font-mono text-base font-bold text-ok">
+                    {dryRun.plan.summary.blocked_ops} 个
+                  </div>
+                </div>
+              </div>
+
+              <div className="surface-card rounded-2xl border border-border-subtle p-5">
+                <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-text-primary">
+                  <Flame size={16} className="text-brand" aria-hidden="true" />
+                  <span>预演详情报告（{dryRun.mode_label}）</span>
+                </div>
+                <pre className="max-h-80 overflow-auto rounded-xl bg-canvas p-4 font-mono text-xs leading-relaxed text-text-secondary">
+                  {dryRun.report}
+                </pre>
               </div>
             </div>
           )}
-
-          <div className="grid gap-3 md:grid-cols-4">
-            <div className="rounded-xl border border-border-subtle bg-surface p-4">
-              <div className="text-xs text-text-muted">阶段一 Fastboot</div>
-              <div className="mt-1 font-mono text-lg font-bold text-text-primary">
-                {dryRun.plan.summary.fastboot_ops} 分区
-              </div>
-            </div>
-            <div className="rounded-xl border border-border-subtle bg-surface p-4">
-              <div className="text-xs text-text-muted">阶段二 FastbootD</div>
-              <div className="mt-1 font-mono text-lg font-bold text-info">
-                {dryRun.plan.summary.fastbootd_ops} 逻辑分区
-              </div>
-            </div>
-            <div className="rounded-xl border border-border-subtle bg-surface p-4">
-              <div className="text-xs text-text-muted">合计写入体积</div>
-              <div className="mt-1 font-mono text-lg font-bold text-text-primary">
-                {formatBytes(dryRun.plan.summary.total_bytes)}
-              </div>
-            </div>
-            <div className="rounded-xl border border-border-subtle bg-surface p-4">
-              <div className="text-xs text-text-muted">自动跳过保护分区</div>
-              <div className="mt-1 font-mono text-lg font-bold text-ok">
-                {dryRun.plan.summary.blocked_ops} 个
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-border-subtle bg-surface p-5">
-            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-text-primary">
-              <Flame size={16} className="text-brand" aria-hidden="true" />
-              <span>预演详情报告（{dryRun.mode_label}）</span>
-            </div>
-            <pre className="overflow-x-auto rounded-xl bg-canvas p-4 font-mono text-xs leading-relaxed text-text-secondary">
-              {dryRun.report}
-            </pre>
-          </div>
         </div>
-      )}
+      </div>
 
       <ConfirmModal
         open={confirmOpen}
-        title={`确认执行：${MODES.find((m) => m.id === mode)?.title ?? mode}`}
+        title={`确认执行：${activeMode.title}`}
         description="将直接向已连接的一加设备写入分区镜像，请再次核对关键条件"
         bullets={[
           `ROM 包：${pkg?.name ?? '-'}`,

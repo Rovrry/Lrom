@@ -39,64 +39,81 @@ export function RootPage({
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-text-primary">一加离线 Root 管理</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          通过修补同版本全量包中的 <code className="font-mono text-info">init_boot.img</code> 获取 Root，全流程自动留存原厂镜像支持一键回滚。
-        </p>
-      </div>
-
-      {/* 管理器下载（唯一联网功能） */}
-      <div className="rounded-2xl border border-border-subtle bg-surface p-5">
+    <div className="grid items-start gap-5 xl:grid-cols-12">
+      {/* 左 7 列：管理器 APK 下载（唯一联网功能） */}
+      <section className="surface-card rounded-2xl border border-border-subtle p-5 xl:col-span-7">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-text-primary">
-            <CloudArrowDown size={18} weight="duotone" className="text-info" aria-hidden="true" />
-            <span>下载 Root 管理器 APK（工具箱唯一联网功能）</span>
+          <div>
+            <h1 className="flex items-center gap-2 text-base font-semibold text-text-primary">
+              <CloudArrowDown size={18} weight="duotone" className="text-info" aria-hidden="true" />
+              <span>下载 Root 管理器 APK</span>
+            </h1>
+            <p className="mt-0.5 text-xs text-text-secondary">
+              工具箱唯一联网功能，仅访问官方 GitHub Releases 并强制核验 SHA-256。
+            </p>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-ok/10 px-2.5 py-0.5 text-[11px] text-ok">
-            <ShieldCheck size={13} aria-hidden="true" />
-            仅允许 GitHub HTTPS + SHA-256 核验
+          <span className="inline-flex items-center gap-1 rounded-full bg-ok/12 px-2.5 py-0.5 text-xs font-medium text-ok">
+            <ShieldCheck size={14} aria-hidden="true" />
+            HTTPS + SHA-256
           </span>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Root 管理器来源">
           {sources.map((s) => {
             const active = selectedSource === s.key;
             return (
               <button
                 key={s.key}
                 type="button"
+                role="radio"
+                aria-checked={active}
                 onClick={() => setSelectedSource(s.key)}
                 className={`rounded-xl border p-3.5 text-left transition-colors ${
                   active
-                    ? 'border-brand bg-brand/10'
-                    : 'border-border-subtle bg-surface-elevated hover:border-border-strong'
+                    ? 'border-brand/70 bg-brand/8'
+                    : 'border-border-subtle bg-canvas/60 hover:border-border-strong hover:bg-surface-elevated'
                 }`}
               >
-                <div className="text-sm font-semibold text-text-primary">{s.label}</div>
-                <div className="mt-0.5 font-mono text-xs text-text-muted">github.com/{s.repo}</div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      active ? 'border-brand bg-brand' : 'border-border-strong'
+                    }`}
+                  >
+                    {active && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                  </span>
+                  <span className="text-sm font-semibold text-text-primary">{s.label}</span>
+                </div>
+                <div className="mt-1 pl-6 font-mono text-xs text-text-muted">github.com/{s.repo}</div>
               </button>
             );
           })}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
-          <div className="inline-flex rounded-xl border border-border-subtle bg-canvas p-1 text-xs">
+          <div
+            className="inline-flex rounded-xl border border-border-subtle bg-canvas p-1 text-xs"
+            role="radiogroup"
+            aria-label="发布渠道"
+          >
             <button
               type="button"
+              role="radio"
+              aria-checked={channel === 'stable'}
               onClick={() => setChannel('stable')}
-              className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
-                channel === 'stable' ? 'bg-surface-elevated text-text-primary' : 'text-text-muted'
+              className={`h-8 rounded-lg px-3 font-medium transition-colors ${
+                channel === 'stable' ? 'bg-surface-elevated text-text-primary' : 'text-text-muted hover:text-text-primary'
               }`}
             >
               正式版 (Stable)
             </button>
             <button
               type="button"
+              role="radio"
+              aria-checked={channel === 'beta'}
               onClick={() => setChannel('beta')}
-              className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
-                channel === 'beta' ? 'bg-surface-elevated text-text-primary' : 'text-text-muted'
+              className={`h-8 rounded-lg px-3 font-medium transition-colors ${
+                channel === 'beta' ? 'bg-surface-elevated text-text-primary' : 'text-text-muted hover:text-text-primary'
               }`}
             >
               测试版 (Beta)
@@ -107,24 +124,24 @@ export function RootPage({
             type="button"
             onClick={handleDownload}
             disabled={busy || !paths?.configured}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-45"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-45"
           >
             <CloudArrowDown size={15} weight="bold" aria-hidden="true" />
             {paths?.configured ? '下载 APK 到数据目录' : '请先选择数据目录'}
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className={paths?.configured ? 'font-mono text-text-muted' : 'font-medium text-warn'}>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas px-3.5 py-2.5 text-xs">
+          <span className={paths?.configured ? 'truncate font-mono text-text-muted' : 'font-medium text-warn'}>
             {paths?.configured
-              ? `Root 文件保存目录：${paths.root_work_dir}`
+              ? `保存目录：${paths.root_work_dir}`
               : '未设置自定义数据目录：请先选择目录后再下载管理器 APK'}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={onPickDataDir}
-              className="inline-flex items-center gap-1 rounded-lg border border-border-strong bg-surface-elevated px-2.5 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-strong bg-surface-elevated px-2.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
             >
               <FolderOpen size={13} aria-hidden="true" />
               {paths?.configured ? '更改目录' : '选择目录'}
@@ -133,7 +150,7 @@ export function RootPage({
               <button
                 type="button"
                 onClick={() => onOpenFolder(paths.root_work_dir)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-2.5 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
               >
                 <ArrowSquareOut size={13} aria-hidden="true" />
                 打开目录
@@ -141,35 +158,46 @@ export function RootPage({
             )}
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* 离线修补与回滚说明卡 */}
-      <div className="rounded-2xl border border-border-subtle bg-surface p-5">
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-text-primary">
-          <Cpu size={18} weight="duotone" className="text-brand" aria-hidden="true" />
-          <span>离线修补 init_boot 与原厂回滚流程</span>
+      {/* 右 5 列：离线修补 init_boot 与原厂回滚流程 */}
+      <section className="surface-card rounded-2xl border border-border-subtle p-5 xl:sticky xl:top-0 xl:col-span-5">
+        <div className="mb-2.5 flex items-center gap-2 text-base font-semibold text-text-primary">
+          <Cpu size={18} weight="duotone" className="text-info" aria-hidden="true" />
+          <span>离线修补与原厂回滚</span>
         </div>
         <p className="text-xs leading-relaxed text-text-secondary">
-          一加 Android 13+ 机型（GKI 2.0）默认通过 <code className="font-mono text-text-primary">init_boot</code> 携带 ramdisk。为确保每步交互核对 KMI 与刷入通道（Fastboot / FastbootD），可直接在终端执行：
+          一加 Android 13+（GKI 2.0）默认通过 <code className="font-mono text-text-primary">init_boot.img</code> 携带 ramdisk。为确保每步交互核对 KMI 与通道，可在终端执行：
         </p>
-        <div className="mt-3 space-y-2 rounded-xl bg-canvas p-4 font-mono text-xs text-text-secondary">
-          <div className="flex items-center gap-2 text-info">
-            <Terminal size={14} aria-hidden="true" />
-            <span># 1. 预演检查 init_boot ramdisk 与 KMI 版本</span>
+
+        <div className="mt-4 space-y-3 rounded-xl border border-border-subtle bg-canvas p-4 font-mono text-xs">
+          <div>
+            <div className="flex items-center gap-1.5 text-info">
+              <Terminal size={14} aria-hidden="true" />
+              <span># 1. 预演检查 init_boot ramdisk 与 KMI</span>
+            </div>
+            <div className="mt-1 text-text-primary">lrom root --dry-run</div>
           </div>
-          <div className="text-text-primary">lrom root --dry-run</div>
-          <div className="mt-2 flex items-center gap-2 text-info">
-            <Terminal size={14} aria-hidden="true" />
-            <span># 2. 执行离线 ksud 修补并刷入（自动备份原厂至 root-work/）</span>
+
+          <div className="border-t border-border-subtle pt-3">
+            <div className="flex items-center gap-1.5 text-info">
+              <Terminal size={14} aria-hidden="true" />
+              <span># 2. 离线修补并刷入（自动留存原厂底图）</span>
+            </div>
+            <div className="mt-1 text-text-primary">lrom root --flash-mode fastboot</div>
           </div>
-          <div className="text-text-primary">lrom root --flash-mode fastboot</div>
-          <div className="mt-2 flex items-center gap-2 text-warn">
-            <Terminal size={14} aria-hidden="true" />
-            <span># 失败回滚：刷回 root-work/ 中留存的原厂 init_boot</span>
+
+          <div className="border-t border-border-subtle pt-3">
+            <div className="flex items-center gap-1.5 text-warn">
+              <Terminal size={14} aria-hidden="true" />
+              <span># 3. 异常回滚：刷回原厂 init_boot</span>
+            </div>
+            <div className="mt-1 break-all text-text-primary">
+              fastboot flash init_boot {paths?.configured ? paths.root_work_dir : 'root-work'}/init_boot-stock-*.img
+            </div>
           </div>
-          <div className="text-text-primary">fastboot flash init_boot root-work/init_boot-stock-*.img</div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

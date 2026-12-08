@@ -51,7 +51,7 @@ Lrom 共用同一套一加安全刷机核心，提供两种发行形态按需选
 
 ```bash
 # 安装 .deb（自动补齐 python3-gi / WebKitGTK / adb / fastboot）
-sudo apt install ./dist/lrom_0.10.1_all.deb
+sudo apt install ./dist/lrom_0.10.2_all.deb
 
 # 从应用菜单打开「Lrom 一加线刷工具箱」，或终端启动：
 lrom-desktop        # 现代桌面图形界面（支持暗/亮主题与字体缩放）
@@ -61,8 +61,8 @@ lrom                # 零依赖终端交互菜单
 ### 形态二：免安装终端 CLI 版（零依赖，解压即用）
 
 ```bash
-tar -xzf lrom-cli-0.10.1.tar.gz
-cd lrom-cli-0.10.1
+tar -xzf lrom-cli-0.10.2.tar.gz
+cd lrom-cli-0.10.2
 ./lrom              # 交互式终端主菜单
 ./lrom devices      # 或直接使用 CLI 子命令
 ```
@@ -85,8 +85,8 @@ cd lrom-cli-0.10.1
 ```bash
 ./packaging/build_release.sh
 # 产物输出至：
-#   dist/lrom_0.10.1_all.deb
-#   dist/lrom-cli-0.10.1.tar.gz
+#   dist/lrom_0.10.2_all.deb
+#   dist/lrom-cli-0.10.2.tar.gz
 #   dist/SHA256SUMS.txt
 ```
 

@@ -1,70 +1,102 @@
 @import "tailwindcss";
 
 @theme {
-  /* 默认暗色主题（OLED 工业精密暗色 + 一加红强调） */
-  --color-canvas: #090c12;
-  --color-sidebar: #0d111a;
-  --color-surface: #121824;
-  --color-surface-elevated: #171f2e;
-  --color-surface-hover: #1d2739;
-  --color-border-subtle: #232d40;
-  --color-border-strong: #334155;
+  /* 暗色主题：Apple 中性深黑底色 + 精密仪表层级 + 克制一加红主色 */
+  --color-canvas: #0b0d12;
+  --color-sidebar: #10131b;
+  --color-surface: #14171f;
+  --color-surface-elevated: #1c202b;
+  --color-surface-hover: #252b38;
+  --color-border-subtle: rgba(255, 255, 255, 0.08);
+  --color-border-strong: rgba(255, 255, 255, 0.16);
 
   --color-brand: #eb0028;
-  --color-brand-hover: #ff1e42;
-  --color-ok: #22c55e;
-  --color-warn: #f59e0b;
-  --color-danger: #ef4444;
-  --color-info: #38bdf8;
+  --color-brand-hover: #ff1a40;
+  --color-ok: #30d158;
+  --color-warn: #fbbf24;
+  --color-danger: #ff453a;
+  --color-info: #4da3ff;
 
-  --color-text-primary: #f1f5f9;
-  --color-text-secondary: #94a3b8;
-  --color-text-muted: #64748b;
+  /* 全部文本在暗色表面保持 >= 4.5:1 WCAG AA 对比度 */
+  --color-text-primary: #f5f7fa;
+  --color-text-secondary: #a8b3c4;
+  --color-text-muted: #828ea3;
 
-  /* 语义警报文字色（在对应浅底警报条上保持 >= 7:1 对比度） */
+  /* 警报条高对比文字色（>= 7:1） */
   --color-danger-ink: #fee2e2;
   --color-warn-ink: #fef3c7;
   --color-ok-ink: #dcfce7;
 
-  --font-sans: "IBM Plex Sans", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "IBM Plex Sans", "SF Pro Text", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
 }
 
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --scrollbar-thumb: #283347;
-  --scrollbar-thumb-hover: #3d4d68;
+  --glass-bg: rgba(18, 21, 29, 0.78);
+  --glass-popover: rgba(24, 28, 38, 0.88);
+  --glass-highlight: rgba(255, 255, 255, 0.06);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  --scrollbar-thumb: rgba(148, 163, 184, 0.24);
+  --scrollbar-thumb-hover: rgba(148, 163, 184, 0.42);
 }
 
-/* 亮色主题（洁净一加工业亮色，全文字对比度 >= 4.5:1） */
+/* 亮色主题：macOS 洁净浅灰底色 + 纯白内容卡 + 全部文本 >= 4.5:1 对比度 */
 :root[data-theme="light"] {
   color-scheme: light;
-  --color-canvas: #f2f5fa;
-  --color-sidebar: #ffffff;
+  --color-canvas: #f5f5f7;
+  --color-sidebar: #eef0f4;
   --color-surface: #ffffff;
-  --color-surface-elevated: #eef2f7;
-  --color-surface-hover: #e2e8f0;
-  --color-border-subtle: #dce3ee;
-  --color-border-strong: #c2cddf;
+  --color-surface-elevated: #eceef2;
+  --color-surface-hover: #e2e5ec;
+  --color-border-subtle: rgba(15, 23, 42, 0.09);
+  --color-border-strong: rgba(15, 23, 42, 0.18);
 
   --color-brand: #d90025;
   --color-brand-hover: #b8001f;
   --color-ok: #15803d;
   --color-warn: #b45309;
-  --color-danger: #dc2626;
-  --color-info: #0284c7;
+  --color-danger: #d70015;
+  --color-info: #0066cc;
 
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #475569;
-  --color-text-muted: #64748b;
+  --color-text-primary: #111318;
+  --color-text-secondary: #4b5563;
+  --color-text-muted: #5b6472;
 
   --color-danger-ink: #7f1d1d;
   --color-warn-ink: #78350f;
   --color-ok-ink: #14532d;
 
-  --scrollbar-thumb: #cbd5e1;
-  --scrollbar-thumb-hover: #94a3b8;
+  --glass-bg: rgba(245, 246, 249, 0.8);
+  --glass-popover: rgba(255, 255, 255, 0.9);
+  --glass-highlight: rgba(255, 255, 255, 0.72);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --scrollbar-thumb: rgba(15, 23, 42, 0.18);
+  --scrollbar-thumb-hover: rgba(15, 23, 42, 0.34);
+}
+
+/* 仅用于浮动功能层（侧边栏 / 顶部工具栏 / 弹出菜单 / 弹窗）的轻量毛玻璃材质 */
+.glass-chrome {
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  backdrop-filter: blur(22px) saturate(1.35);
+}
+
+.glass-popover {
+  background-color: var(--glass-popover);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--glass-highlight);
+}
+
+.surface-card {
+  background-color: var(--color-surface);
+  box-shadow: var(--card-shadow);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
@@ -76,6 +108,7 @@
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
     color: var(--color-text-primary);
+    -webkit-font-smoothing: antialiased;
     transition: background-color 160ms ease, color 160ms ease;
   }
 
@@ -105,6 +138,32 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
+}
+
+/* 响应系统高对比度无障碍偏好：降级毛玻璃为实色并强化边框 */
+@media (prefers-contrast: more) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass-bg: #14171f;
+    --glass-popover: #1c202b;
+    --color-border-subtle: rgba(255, 255, 255, 0.26);
+    --color-border-strong: rgba(255, 255, 255, 0.48);
+    --color-text-muted: #b0bccf;
+  }
+
+  :root[data-theme="light"] {
+    --glass-bg: #ffffff;
+    --glass-popover: #ffffff;
+    --color-border-subtle: rgba(15, 23, 42, 0.28);
+    --color-border-strong: rgba(15, 23, 42, 0.5);
+    --color-text-muted: #374151;
+  }
+
+  .glass-chrome,
+  .glass-popover {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { X } from '@phosphor-icons/react';
 import {
   api,
   type AppStateResponse,
@@ -7,7 +8,7 @@ import {
   type TaskInfo,
 } from '@/api/client';
 import { DataDirCard } from '@/components/DataDirCard';
-import { Shell, type NavTab } from '@/components/Shell';
+import { Shell, type NavTab, type ThemePreference } from '@/components/Shell';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { FlashPage } from '@/pages/FlashPage';
 import { PackagePage } from '@/pages/PackagePage';
@@ -27,18 +28,19 @@ const EMPTY_DEVICE: DeviceState = {
   locked: '',
 };
 
+const TAB_ORDER: NavTab[] = ['dashboard', 'package', 'flash', 'safety', 'root', 'tools'];
 const FONT_SCALE_KEY = 'lrom.ui.fontScale';
 const THEME_KEY = 'lrom.ui.theme';
 const DEFAULT_FONT_SCALE = 1.1;
 
-function loadInitialTheme(): 'dark' | 'light' {
+function loadInitialThemePreference(): ThemePreference {
   try {
     const raw = window.localStorage.getItem(THEME_KEY);
-    if (raw === 'light' || raw === 'dark') return raw;
+    if (raw === 'auto' || raw === 'light' || raw === 'dark') return raw;
   } catch {
     // ignore storage errors
   }
-  return 'dark';
+  return 'auto';
 }
 
 function loadInitialFontScale(): number {
@@ -56,8 +58,10 @@ function loadInitialFontScale(): number {
 
 export function App() {
   const [tab, setTab] = useState<NavTab>('dashboard');
-  const [theme, setTheme] = useState<'dark' | 'light'>(loadInitialTheme);
+  const [themePref, setThemePref] = useState<ThemePreference>(loadInitialThemePreference);
   const [fontScale, setFontScale] = useState<number>(loadInitialFontScale);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => window.innerWidth >= 1024);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(false);
   const [state, setState] = useState<AppStateResponse | null>(null);
   const [device, setDevice] = useState<DeviceState>(EMPTY_DEVICE);
   const [activeTask, setActiveTask] = useState<TaskInfo | null>(null);
@@ -76,23 +80,35 @@ export function App() {
     }
   }, []);
 
+  // 三态外观：auto 实时跟随系统 prefers-color-scheme，dark/light 手动覆盖
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const resolved = themePref === 'auto' ? (media.matches ? 'dark' : 'light') : themePref;
+      document.documentElement.dataset.theme = resolved;
+    };
+    apply();
     try {
-      window.localStorage.setItem(THEME_KEY, theme);
+      window.localStorage.setItem(THEME_KEY, themePref);
     } catch {
       // ignore
     }
-  }, [theme]);
+    if (themePref === 'auto') {
+      media.addEventListener('change', apply);
+      return () => media.removeEventListener('change', apply);
+    }
+  }, [themePref]);
 
   useEffect(() => {
     document.documentElement.style.fontSize = `${(16 * fontScale).toFixed(2)}px`;
   }, [fontScale]);
 
+  // 全局桌面端快捷键：Ctrl+B 侧栏 / Ctrl+J 日志 / Ctrl+1..6 切页 / Ctrl +/-/0 缩放
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
-      if (e.key === '=' || e.key === '+') {
+      const key = e.key.toLowerCase();
+      if (key === '=' || key === '+') {
         e.preventDefault();
         setFontScale((prev) => {
           const next = Math.round(Math.min(1.5, prev + 0.1) * 20) / 20;
@@ -103,7 +119,7 @@ export function App() {
           }
           return next;
         });
-      } else if (e.key === '-') {
+      } else if (key === '-') {
         e.preventDefault();
         setFontScale((prev) => {
           const next = Math.round(Math.max(0.85, prev - 0.1) * 20) / 20;
@@ -114,9 +130,21 @@ export function App() {
           }
           return next;
         });
-      } else if (e.key === '0') {
+      } else if (key === '0') {
         e.preventDefault();
         updateFontScale(DEFAULT_FONT_SCALE);
+      } else if (key === 'b') {
+        e.preventDefault();
+        setSidebarOpen((v) => !v);
+      } else if (key === 'j') {
+        e.preventDefault();
+        setInspectorOpen((v) => !v);
+      } else if (key >= '1' && key <= '6') {
+        const target = TAB_ORDER[Number(key) - 1];
+        if (target) {
+          e.preventDefault();
+          setTab(target);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -130,7 +158,8 @@ export function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 4000);
+    const ms = toast.level === 'error' || toast.level === 'warn' ? 7000 : 4200;
+    const t = window.setTimeout(() => setToast(null), ms);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -140,6 +169,9 @@ export function App() {
       setState(data);
       setDevice(data.device);
       setActiveTask(data.active_task);
+      if (data.active_task?.status === 'running') {
+        setInspectorOpen(true);
+      }
       if (data.active_task?.logs) {
         setLogs(data.active_task.logs);
       }
@@ -161,7 +193,9 @@ export function App() {
       } else if (ev.type === 'task' && ev.task) {
         const task = ev.task as TaskInfo;
         setActiveTask(task.status === 'running' ? task : null);
-        if (task.status !== 'running') {
+        if (task.status === 'running') {
+          setInspectorOpen(true);
+        } else {
           void loadState();
         }
       } else if (ev.type === 'log' && ev.entry) {
@@ -242,7 +276,7 @@ export function App() {
   return (
     <>
       <Shell
-        version={state?.version ?? '0.10.1'}
+        version={state?.version ?? '0.10.2'}
         activeTab={tab}
         onSelectTab={setTab}
         device={device}
@@ -254,8 +288,12 @@ export function App() {
         onClearLogs={() => setLogs([])}
         fontScale={fontScale}
         onChangeFontScale={updateFontScale}
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        themePreference={themePref}
+        onChangeThemePreference={setThemePref}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        inspectorOpen={inspectorOpen}
+        onToggleInspector={() => setInspectorOpen((v) => !v)}
       >
         {paths && !paths.configured && (
           <DataDirCard
@@ -271,8 +309,10 @@ export function App() {
           <DashboardPage
             device={device}
             pkg={state?.package ?? null}
+            paths={paths}
             recentTasks={state?.recent_tasks ?? []}
             onNavigate={setTab}
+            onOpenFolder={(p) => void handleOpenFolder(p)}
           />
         )}
         {tab === 'package' && (
@@ -324,21 +364,29 @@ export function App() {
         )}
       </Shell>
 
-      {/* 顶部浮层提示 */}
+      {/* 可手动关闭的浮层通知（无障碍友好） */}
       {toast && (
-        <div className="pointer-events-none fixed right-6 top-16 z-50">
+        <div className="fixed right-5 top-16 z-50 max-w-md" role="status" aria-live="polite">
           <div
-            className={`rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl backdrop-blur-md ${
+            className={`glass-popover flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
               toast.level === 'error'
-                ? 'border-danger/60 bg-surface text-danger-ink shadow-danger/15'
+                ? 'border-danger/60 text-danger-ink'
                 : toast.level === 'warn'
-                  ? 'border-warn/60 bg-surface text-warn-ink'
+                  ? 'border-warn/60 text-warn-ink'
                   : toast.level === 'ok'
-                    ? 'border-ok/50 bg-surface text-ok-ink'
-                    : 'border-info/50 bg-surface text-text-primary'
+                    ? 'border-ok/50 text-ok-ink'
+                    : 'border-border-strong text-text-primary'
             }`}
           >
-            {toast.text}
+            <span className="min-w-0 flex-1 leading-relaxed">{toast.text}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary"
+              aria-label="关闭通知"
+            >
+              <X size={13} />
+            </button>
           </div>
         </div>
       )}
